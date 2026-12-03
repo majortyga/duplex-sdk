@@ -440,6 +440,11 @@ export class DuplexCall {
     const processing = options.audioProcessing ?? {}
     const profile = QUALITY_PROFILES[quality ?? options.quality ?? DEFAULT_QUALITY_PROFILE]
     return new Room({
+      // Our media servers run LiveKit v1.9.1, which only speaks the original
+      // two-connection signalling path (/rtc). Newer clients try /rtc/v1 first
+      // and fall back only after a /validate request that a strict
+      // Content-Security-Policy can block, which ends the join instead.
+      singlePeerConnection: false,
       // Send only the layers each viewer can use, and stop sending any layer
       // nobody is watching. On a metered mobile connection this is the single
       // biggest difference between a call that works and one that does not.
