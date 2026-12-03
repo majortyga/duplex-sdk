@@ -1,0 +1,182 @@
+/*
+ * Optional. Import it for a working default, or skip it and style the class
+ * names yourself — nothing here is required for the components to function.
+ *
+ * Everything is driven by custom properties so a host app can retheme it
+ * without overriding a single rule.
+ */
+
+.dpx-grid {
+  --dpx-radius: 12px;
+  --dpx-gap: 12px;
+  --dpx-surface: #0d1b26;
+  --dpx-accent: #67baf4;
+  --dpx-text: #f7fafc;
+
+  display: grid;
+  gap: var(--dpx-gap);
+  grid-template-columns: 1fr;
+  width: 100%;
+}
+
+/* Column counts by participant count rather than a resize observer: the layout
+   is known from the roster, and measuring would be a frame behind it. */
+.dpx-grid[data-count='2'],
+.dpx-grid[data-count='3'],
+.dpx-grid[data-count='4'] {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.dpx-grid[data-count='5'],
+.dpx-grid[data-count='6'],
+.dpx-grid[data-count='7'],
+.dpx-grid[data-count='8'],
+.dpx-grid[data-count='9'] {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+@media (max-width: 560px) {
+  .dpx-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.dpx-tile {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--dpx-radius, 12px);
+  background: var(--dpx-surface, #0d1b26);
+  color: var(--dpx-text, #f7fafc);
+  /* Reserves the ring so a speaking tile does not resize its neighbours. */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transition: outline-color 120ms ease;
+}
+
+.dpx-tile--speaking {
+  outline-color: var(--dpx-accent, #67baf4);
+}
+
+.dpx-tile__video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dpx-tile__video--mirror {
+  transform: scaleX(-1);
+}
+
+.dpx-tile__placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: clamp(1.5rem, 6cqw, 2.5rem);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  opacity: 0.86;
+}
+
+.dpx-tile__name {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(8, 20, 30, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  font-size: 12.5px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dpx-tile__you {
+  opacity: 0.65;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.dpx-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.dpx-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(13, 27, 38, 0.16);
+  background: #fff;
+  color: #0d1b26;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.dpx-btn:hover {
+  border-color: rgba(13, 27, 38, 0.3);
+}
+
+.dpx-btn:focus-visible {
+  outline: 2px solid var(--dpx-accent, #67baf4);
+  outline-offset: 2px;
+}
+
+.dpx-btn--off {
+  background: #fdeceb;
+  border-color: rgba(194, 53, 43, 0.28);
+  color: #8c2620;
+}
+
+.dpx-btn--leave {
+  background: #c2352b;
+  border-color: #c2352b;
+  color: #fff;
+}
+
+.dpx-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dpx-btn--audio {
+  background: var(--dpx-accent, #67baf4);
+  border-color: var(--dpx-accent, #67baf4);
+  color: #06131c;
+  font-weight: 600;
+}
+
+/* A poor link shows on the tile, so a frozen picture reads as the network. */
+.dpx-tile[data-quality='poor'] .dpx-tile__name::after,
+.dpx-tile[data-quality='lost'] .dpx-tile__name::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #e0a020;
+  vertical-align: middle;
+}
+
+.dpx-tile[data-quality='lost'] .dpx-tile__name::after {
+  background: #c2352b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dpx-tile {
+    transition: none;
+  }
+}

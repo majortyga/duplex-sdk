@@ -1,0 +1,46 @@
+{
+  "name": "@duplex-sdk/server",
+  "version": "0.2.0",
+  "description": "Server SDK for the Duplex calling API \u2014 create rooms, mint tokens, record audio to your own bucket, and verify webhooks.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "duplex",
+    "video",
+    "voice",
+    "calling",
+    "webrtc",
+    "api"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/majortyga/duplex-sdk.git",
+    "directory": "packages/server"
+  },
+  "homepage": "https://api.duplex.ng/docs",
+  "devDependencies": {}
+}

@@ -1,0 +1,182 @@
+/**
+ * Media quality profiles.
+ *
+ * A profile is a *ceiling*, not a target. WebRTC's own bandwidth estimator,
+ * plus LiveKit's simulcast and dynacast, already move quality up and down
+ * continuously and far faster than application code can react — so the useful
+ * thing for an SDK to decide is how much it is ever allowed to ask for, and
+ * how many rungs down the ladder it can fall before video stops. Writing a
+ * competing bitrate controller on top of that produces two controllers
+ * fighting, which is worse than either alone.
+ *
+ * ### Where the numbers come from
+ *
+ * The resolutions, bitrates and frame rates are `VideoPresets` and
+ * `AudioPresets` from `livekit-client`, unchanged. They are not guesses of
+ * ours: they ship with the transport, are what its congestion control is
+ * tuned against, and change with it. Inventing our own ladder would mean
+ * maintaining numbers we have no way to re-derive. What is ours is the
+ * *selection* — which preset each profile caps at, which simulcast rungs
+ * exist beneath it, and how audio is protected.
+ *
+ * Measured on this hardware: see `docs/sdk/README.md` for the bitrates
+ * actually observed per profile, and for what was not measured.
+ *
+ * ### Audio first
+ *
+ * Audio gets forward error correction (`red`) and discontinuous transmission
+ * (`dtx`) on every profile, and never simulcasts — there is one audio stream
+ * and it is small. Video carries the whole simulcast ladder, so when the
+ * estimator runs short it is video that loses a rung. That ordering is the
+ * transport's, not something this file imposes; what this file does is refuse
+ * to publish video wide enough to crowd audio out in the first place, and
+ * `DuplexCall` will suspend video outright rather than let a call go silent.
+ */
+
+import { AudioPresets, VideoPresets, type VideoPreset } from 'livekit-client'
+
+export type MediaQualityProfile = 'audio-saver' | 'low' | 'balanced' | 'high' | 'hd' | 'auto'
+
+export interface QualityProfileShape {
+  /** One line, suitable for a settings menu. */
+  readonly label: string
+  readonly intendedFor: string
+  /** The best video this profile will ever publish. Null means audio only. */
+  readonly video: VideoPreset | null
+  /**
+   * Extra rungs published alongside the main one, so a receiver on a worse
+   * link can be sent something rather than nothing. Lowest first.
+   */
+  readonly simulcastLayers: readonly VideoPreset[]
+  readonly audio: { readonly maxBitrate: number }
+  /** False makes this an audio-only client that never downloads video. */
+  readonly receiveVideo: boolean
+  /**
+   * How the encoder gives way under pressure. `balanced` lets both resolution
+   * and frame rate fall, which is right for faces; `maintain-framerate` keeps
+   * motion smooth at the cost of sharpness and suits screen content poorly.
+   */
+  readonly degradationPreference: RTCDegradationPreference
+  /** Upper bound on total send bitrate, for documentation and the dashboard. */
+  readonly approximateSendKbps: number
+}
+
+/**
+ * `auto` deliberately caps high and publishes the full ladder: the point is to
+ * let the estimator choose, so a low ceiling would defeat it. `balanced` caps
+ * at 360p instead — a fixed, predictable cost per participant, which is what
+ * you want when you are paying for the bandwidth.
+ */
+export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> = {
+  'audio-saver': {
+    label: 'Audio saver',
+    intendedFor: 'Extremely limited bandwidth — audio only, and no video is downloaded either',
+    video: null,
+    simulcastLayers: [],
+    audio: AudioPresets.telephone,
+    receiveVideo: false,
+    degradationPreference: 'balanced',
+    approximateSendKbps: 12,
+  },
+  low: {
+    label: 'Low',
+    intendedFor: 'Poor mobile internet',
+    video: VideoPresets.h180,
+    simulcastLayers: [VideoPresets.h90],
+    audio: AudioPresets.speech,
+    receiveVideo: true,
+    degradationPreference: 'balanced',
+    approximateSendKbps: 184,
+  },
+  balanced: {
+    label: 'Balanced',
+    intendedFor: 'Normal mobile connectivity — the default',
+    video: VideoPresets.h360,
+    simulcastLayers: [VideoPresets.h90, VideoPresets.h180],
+    audio: AudioPresets.speech,
+    receiveVideo: true,
+    degradationPreference: 'balanced',
+    approximateSendKbps: 474,
+  },
+  high: {
+    label: 'High',
+    intendedFor: 'Stable broadband',
+    video: VideoPresets.h720,
+    simulcastLayers: [VideoPresets.h180, VideoPresets.h360],
+    audio: AudioPresets.music,
+    receiveVideo: true,
+    degradationPreference: 'balanced',
+    approximateSendKbps: 1748,
+  },
+  hd: {
+    label: 'HD',
+    intendedFor: 'High-quality video communication on a link with headroom',
+    video: VideoPresets.h1080,
+    simulcastLayers: [VideoPresets.h360, VideoPresets.h540],
+    audio: AudioPresets.musicHighQuality,
+    receiveVideo: true,
+    degradationPreference: 'balanced',
+    approximateSendKbps: 3096,
+  },
+  auto: {
+    label: 'Automatic',
+    intendedFor: 'Network-adaptive: caps high and lets congestion control pick a rung',
+    video: VideoPresets.h720,
+    simulcastLayers: [VideoPresets.h180, VideoPresets.h360],
+    audio: AudioPresets.speech,
+    receiveVideo: true,
+    degradationPreference: 'balanced',
+    approximateSendKbps: 1724,
+  },
+}
+
+export const DEFAULT_QUALITY_PROFILE: MediaQualityProfile = 'auto'
+
+/** What a profile means, for a settings screen or the diagnostics panel. */
+export interface QualityProfileSummary {
+  profile: MediaQualityProfile
+  label: string
+  intendedFor: string
+  video: { width: number; height: number; maxKbps: number; maxFps: number } | null
+  audioKbps: number
+  receivesVideo: boolean
+  approximateSendKbps: number
+}
+
+export function describeQualityProfile(profile: MediaQualityProfile): QualityProfileSummary {
+  const shape = QUALITY_PROFILES[profile]
+  return {
+    profile,
+    label: shape.label,
+    intendedFor: shape.intendedFor,
+    video:
+      shape.video === null
+        ? null
+        : {
+            width: shape.video.width,
+            height: shape.video.height,
+            maxKbps: Math.round((shape.video.encoding.maxBitrate ?? 0) / 1000),
+            maxFps: shape.video.encoding.maxFramerate ?? 0,
+          },
+    audioKbps: Math.round(shape.audio.maxBitrate / 1000),
+    receivesVideo: shape.receiveVideo,
+    approximateSendKbps: shape.approximateSendKbps,
+  }
+}
+
+/**
+ * Written out rather than taken from `Object.keys`, which returns `string[]`.
+ * Adding a profile without adding it here is a type error, which is the point.
+ */
+const ALL_PROFILES: readonly MediaQualityProfile[] = [
+  'audio-saver',
+  'low',
+  'balanced',
+  'high',
+  'hd',
+  'auto',
+]
+
+export function listQualityProfiles(): QualityProfileSummary[] {
+  return ALL_PROFILES.map(describeQualityProfile)
+}

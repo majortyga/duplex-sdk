@@ -1,0 +1,53 @@
+{
+  "name": "@duplex-sdk/react-native",
+  "version": "0.1.0",
+  "description": "Headless Duplex voice and video SDK for React Native.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./app.plugin.js": "./app.plugin.cjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "app.plugin.cjs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@duplex-sdk/client": "workspace:^",
+    "@livekit/react-native": "3.2.0",
+    "@livekit/react-native-expo-plugin": "1.2.0",
+    "@livekit/react-native-webrtc": "150.2.0",
+    "livekit-client": "^2.21.0",
+    "react-dom": "19.2.0"
+  },
+  "peerDependencies": {
+    "expo": "^55.0.0",
+    "react": "19.2.0",
+    "react-native": "~0.83.10"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/majortyga/duplex-sdk.git",
+    "directory": "packages/react-native"
+  },
+  "homepage": "https://api.duplex.ng/docs"
+}

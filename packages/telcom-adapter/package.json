@@ -1,0 +1,51 @@
+{
+  "name": "@duplex-sdk/telcom-adapter",
+  "version": "0.1.0",
+  "description": "Optional Duplex integration for CallKit and Android Telecom.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./app.plugin.js": "./app.plugin.cjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "app.plugin.cjs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "expo-callkit-telecom": "1.0.1",
+    "expo-notifications": "~55.0.27"
+  },
+  "peerDependencies": {
+    "@duplex-sdk/react-native": "workspace:^",
+    "expo": "^55.0.0",
+    "react": "19.2.0",
+    "react-native": "~0.83.10"
+  },
+  "devDependencies": {
+    "@duplex-sdk/react-native": "workspace:^",
+    "@types/react": "^19.2.2"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/majortyga/duplex-sdk.git",
+    "directory": "packages/telcom-adapter"
+  },
+  "homepage": "https://api.duplex.ng/docs"
+}

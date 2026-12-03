@@ -1,0 +1,48 @@
+{
+  "name": "@duplex-sdk/client",
+  "version": "0.3.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./internal/native-renderer": {
+      "types": "./dist/native-renderer.d.ts",
+      "default": "./dist/native-renderer.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "livekit-client": "^2.21.0"
+  },
+  "description": "Browser SDK for Duplex calls \u2014 join a room with a token, render participants, control devices.",
+  "license": "MIT",
+  "keywords": [
+    "duplex",
+    "video",
+    "voice",
+    "calling",
+    "webrtc"
+  ],
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/majortyga/duplex-sdk.git",
+    "directory": "packages/client"
+  },
+  "homepage": "https://api.duplex.ng/docs"
+}
