@@ -1,6 +1,6 @@
 {
   "name": "@duplex-sdk/react-native",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Headless Duplex voice and video SDK for React Native.",
   "license": "MIT",
   "type": "module",

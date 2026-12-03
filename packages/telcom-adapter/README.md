@@ -103,7 +103,7 @@ export function createCalling({
 }
 ```
 
-Create one adapter after restoring or starting the signed-in session, then call `await calling.initialize()`. Keep the same instance while that session lasts. When you sign out, call `await calling.unregisterDevice()` if you registered for push, and `await calling.dispose()` to release listeners and end the active call. Use `calling.reconcile()` to fetch the current call state after restoring your app's connection to the backend. [Example backend with HTTP and event-stream endpoints](https://github.com/majortyga/duplex/tree/main/examples/calling-backend)
+Create one adapter after restoring or starting the signed-in session, then call `await calling.initialize()`. Keep the same instance while that session lasts. When you sign out, call `await calling.unregisterDevice()` if you registered for push, and `await calling.dispose()` to release listeners and end the active call. Use `calling.reconcile()` to fetch the current call state after restoring your app's connection to the backend. [Example backend with HTTP and event-stream endpoints](https://github.com/majortyga/duplex-sdk/tree/main/examples/calling-backend)
 
 ## Start, answer, or end a call
 
@@ -173,8 +173,8 @@ After the basic call flow works, set `enableVoIPPush: true` in both your plugin 
 - **iOS** uses APNs VoIP push. Configure Push Notifications for your bundle identifier and match the delivery environment to the signed app. Send to the bundle identifier with `.voip` appended as the APNs topic. Include the invitation under `incomingCall` in the payload.
 - **Android** uses Firebase Cloud Messaging. Configure the matching Firebase Android app and include its `google-services.json` in your native build setup. The data message uses `messageType` and a JSON string under the corresponding `incomingCall` or `callEnded` key. Request notification permission where required.
 
-Keep APNs signing keys and Firebase service credentials on the backend. A push carries invitation details. The app retrieves media credentials from your authenticated backend after acceptance. Test foreground, background, and locked-device calling on your target devices. Force-stop and force-quit behavior depends on the operating system. [Push payloads and platform setup](https://github.com/majortyga/duplex/blob/main/docs/integrations/telcom.md)
+Keep APNs signing keys and Firebase service credentials on the backend. A push carries invitation details. The app retrieves media credentials from your authenticated backend after acceptance. Test foreground, background, and locked-device calling on your target devices. Force-stop and force-quit behavior depends on the operating system. [Push payloads and platform setup](https://github.com/majortyga/duplex-sdk/blob/main/docs/integrations/telcom.md)
 
 ## Documentation and license
 
-[Telcom integration guide](https://github.com/majortyga/duplex/blob/main/docs/integrations/telcom.md) · [Expo calling example](https://github.com/majortyga/duplex/tree/main/examples/expo-calling) · [MIT license](https://github.com/majortyga/duplex/blob/main/LICENSE)
+[Telcom integration guide](https://github.com/majortyga/duplex-sdk/blob/main/docs/integrations/telcom.md) · [Expo calling example](https://github.com/majortyga/duplex-sdk/tree/main/examples/expo-calling) · [MIT license](https://github.com/majortyga/duplex-sdk/blob/main/LICENSE)

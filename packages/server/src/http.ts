@@ -41,7 +41,7 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 const DEFAULT_BASE_URL = 'https://api.duplex.ng'
 const RETRY_BASE_MS = 250
-const SDK_VERSION = '0.2.0'
+const SDK_VERSION = '0.2.1'
 
 function isProblem(value: unknown): value is ProblemDetails {
   return typeof value === 'object' && value !== null

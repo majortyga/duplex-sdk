@@ -86,7 +86,7 @@ const link = await duplex.recordings.downloadUrl(recordingId, {
 })
 ```
 
-The returned `link.url` expires. Check a viewer's permission before sharing it. Use `storage.get()`, `storage.update()`, and `storage.test()` to inspect, configure, and test recording storage. Use `usage.summary()` to retrieve usage for a date range. [Recording API](https://github.com/majortyga/duplex/blob/main/docs/api/recordings.md) · [Usage API](https://github.com/majortyga/duplex/blob/main/docs/api/usage.md)
+The returned `link.url` expires. Check a viewer's permission before sharing it. Use `storage.get()`, `storage.update()`, and `storage.test()` to inspect, configure, and test recording storage. Use `usage.summary()` to retrieve usage for a date range. [Recording API](https://api.duplex.ng/docs) · [Usage API](https://api.duplex.ng/docs)
 
 ## Verify webhooks
 
@@ -114,7 +114,7 @@ export async function receiveDuplexWebhook(request, signingSecret, saveEvent) {
 }
 ```
 
-Store `event.id` with the record you process. Duplex may deliver the same event again, and the ID stays the same on a retry. Acknowledge the delivery after your application saves it or queues it successfully. [Webhook API and event reference](https://github.com/majortyga/duplex/blob/main/docs/api/webhooks.md)
+Store `event.id` with the record you process. Duplex may deliver the same event again, and the ID stays the same on a retry. Acknowledge the delivery after your application saves it or queues it successfully. [Webhook API and event reference](https://api.duplex.ng/docs)
 
 ## Errors and retries
 
@@ -126,4 +126,4 @@ The SDK sets an idempotency key for each POST so that retries can reuse the orig
 
 ## Documentation and license
 
-[Duplex REST API reference](https://github.com/majortyga/duplex/blob/main/docs/api/README.md) · [Source repository](https://github.com/majortyga/duplex) · [MIT license](https://github.com/majortyga/duplex/blob/main/LICENSE)
+[Duplex REST API reference](https://api.duplex.ng/docs) · [Source repository](https://github.com/majortyga/duplex-sdk) · [MIT license](https://github.com/majortyga/duplex-sdk/blob/main/LICENSE)

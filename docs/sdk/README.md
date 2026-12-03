@@ -30,7 +30,7 @@ migrating anything.
 
 ## Joining a call
 
-Your backend mints a [token](../api/tokens.md); the client joins with it.
+Your backend mints a [token](https://api.duplex.ng/docs); the client joins with it.
 
 ```js
 import { joinCall } from '@duplex-sdk/client'
@@ -493,7 +493,7 @@ ticket rather than a developer.
 
 `iceServers` has to come from your backend, because TURN credentials here are
 derived per session and delivered over signalling — there is no static secret
-to hand the browser. See [networking](../networking.md#how-turn-credentials-work-here).
+to hand the browser.
 
 ## Errors
 

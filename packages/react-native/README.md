@@ -129,4 +129,4 @@ If the app cannot load native media, check that the plugin is registered and tha
 
 ## Documentation and license
 
-[Native SDK guide](https://github.com/majortyga/duplex/blob/main/docs/sdk/react-native.md) · [Expo calling example](https://github.com/majortyga/duplex/tree/main/examples/expo-calling) · [MIT license](https://github.com/majortyga/duplex/blob/main/LICENSE)
+[Native SDK guide](https://github.com/majortyga/duplex-sdk/blob/main/docs/sdk/react-native.md) · [Expo calling example](https://github.com/majortyga/duplex-sdk/tree/main/examples/expo-calling) · [MIT license](https://github.com/majortyga/duplex-sdk/blob/main/LICENSE)

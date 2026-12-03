@@ -164,4 +164,4 @@ A failed join or media control can throw `DuplexCallError`. Its `code` tells you
 
 ## Documentation and license
 
-[Browser SDK guide](https://github.com/majortyga/duplex/blob/main/docs/sdk/README.md) · [Token API](https://github.com/majortyga/duplex/blob/main/docs/api/tokens.md) · [MIT license](https://github.com/majortyga/duplex/blob/main/LICENSE)
+[Browser SDK guide](https://github.com/majortyga/duplex-sdk/blob/main/docs/sdk/README.md) · [Token API](https://api.duplex.ng/docs) · [MIT license](https://github.com/majortyga/duplex-sdk/blob/main/LICENSE)

@@ -1,6 +1,6 @@
 {
   "name": "@duplex-sdk/telcom-adapter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Optional Duplex integration for CallKit and Android Telecom.",
   "license": "MIT",
   "type": "module",

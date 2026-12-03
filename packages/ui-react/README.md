@@ -128,4 +128,4 @@ Import `@duplex-sdk/react/styles.css` for the default appearance. You can style 
 
 ## Documentation and license
 
-[React web integration guide](https://github.com/majortyga/duplex/blob/main/docs/sdk/react.md) · [Browser SDK](https://www.npmjs.com/package/@duplex-sdk/client) · [MIT license](https://github.com/majortyga/duplex/blob/main/LICENSE)
+[React web integration guide](https://github.com/majortyga/duplex-sdk/blob/main/docs/sdk/react.md) · [Browser SDK](https://www.npmjs.com/package/@duplex-sdk/client) · [MIT license](https://github.com/majortyga/duplex-sdk/blob/main/LICENSE)
