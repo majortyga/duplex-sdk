@@ -43,6 +43,12 @@ export const DUPLEX_ERROR_CODES = [
   'weak_password',
   'forbidden',
   'insufficient_balance',
+  'reset_token_invalid',
+  'payments_not_configured',
+  'payment_not_found',
+  'payment_provider_error',
+  'invalid_amount',
+  'email_not_configured',
   'internal_error',
 ] as const
 
