@@ -3,7 +3,7 @@
  *
  * A profile is a *ceiling*, not a target. WebRTC's own bandwidth estimator,
  * plus LiveKit's simulcast and dynacast, already move quality up and down
- * continuously and far faster than application code can react — so the useful
+ * continuously and far faster than application code can react - so the useful
  * thing for an SDK to decide is how much it is ever allowed to ask for, and
  * how many rungs down the ladder it can fall before video stops. Writing a
  * competing bitrate controller on top of that produces two controllers
@@ -16,7 +16,7 @@
  * ours: they ship with the transport, are what its congestion control is
  * tuned against, and change with it. Inventing our own ladder would mean
  * maintaining numbers we have no way to re-derive. What is ours is the
- * *selection* — which preset each profile caps at, which simulcast rungs
+ * *selection* - which preset each profile caps at, which simulcast rungs
  * exist beneath it, and how audio is protected.
  *
  * Measured on this hardware: see `docs/sdk/README.md` for the bitrates
@@ -25,7 +25,7 @@
  * ### Audio first
  *
  * Audio gets forward error correction (`red`) and discontinuous transmission
- * (`dtx`) on every profile, and never simulcasts — there is one audio stream
+ * (`dtx`) on every profile, and never simulcasts - there is one audio stream
  * and it is small. Video carries the whole simulcast ladder, so when the
  * estimator runs short it is video that loses a rung. That ordering is the
  * transport's, not something this file imposes; what this file does is refuse
@@ -64,13 +64,13 @@ export interface QualityProfileShape {
 /**
  * `auto` deliberately caps high and publishes the full ladder: the point is to
  * let the estimator choose, so a low ceiling would defeat it. `balanced` caps
- * at 360p instead — a fixed, predictable cost per participant, which is what
+ * at 360p instead - a fixed, predictable cost per participant, which is what
  * you want when you are paying for the bandwidth.
  */
 export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> = {
   'audio-saver': {
     label: 'Audio saver',
-    intendedFor: 'Extremely limited bandwidth — audio only, and no video is downloaded either',
+    intendedFor: 'Extremely limited bandwidth - audio only, and no video is downloaded either',
     video: null,
     simulcastLayers: [],
     audio: AudioPresets.telephone,
@@ -90,7 +90,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
   },
   balanced: {
     label: 'Balanced',
-    intendedFor: 'Normal mobile connectivity — the default',
+    intendedFor: 'Normal mobile connectivity - the default',
     video: VideoPresets.h360,
     simulcastLayers: [VideoPresets.h90, VideoPresets.h180],
     audio: AudioPresets.speech,

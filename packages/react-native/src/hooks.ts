@@ -57,6 +57,7 @@ function readCall(call: NativeDuplexCall | null) {
     participants,
     isMicrophoneOn: call?.isMicrophoneOn ?? false,
     isCameraOn: call?.isCameraOn ?? false,
+    isScreenSharing: call?.isScreenSharing ?? false,
     isVideoSuspended: call?.isVideoSuspended ?? false,
     connectionQuality: call?.connectionHealth ?? null,
   }
@@ -131,6 +132,8 @@ export function useCall(options: UseCallOptions) {
     error,
     setMicrophone: async (enabled: boolean) => call?.setMicrophone(enabled),
     setCamera: async (enabled: boolean) => call?.setCamera(enabled),
+    /** Resolves to whether the screen is being shared afterwards. Cancelling the system prompt is not an error. */
+    setScreenShare: async (enabled: boolean) => (await call?.setScreenShare(enabled)) ?? false,
     switchCamera: async () => call?.switchCamera(),
     leave: async () => {
       if (call === null) pendingCall.current?.abort()

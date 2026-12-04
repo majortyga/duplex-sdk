@@ -9,7 +9,7 @@ import { DuplexConnectionError, DuplexError, type ProblemDetails } from './error
  */
 
 export interface ClientOptions {
-  /** Your secret key. Server-side only — never ship this to a browser or app. */
+  /** Your secret key. Server-side only - never ship this to a browser or app. */
   apiKey: string
   /** Override for self-managed or staging deployments. */
   baseUrl?: string
@@ -19,7 +19,7 @@ export interface ClientOptions {
   maxRetries?: number
   /** Longest single wait between attempts, in ms. Default 8000. */
   maxRetryDelayMs?: number
-  /** Swap in a custom fetch — a proxy agent, a test double, an instrumented one. */
+  /** Swap in a custom fetch - a proxy agent, a test double, an instrumented one. */
   fetch?: typeof globalThis.fetch
   /** Appended to the User-Agent, e.g. "acme-backend/2.3". */
   appInfo?: string
@@ -41,7 +41,7 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 const DEFAULT_BASE_URL = 'https://api.duplex.ng'
 const RETRY_BASE_MS = 250
-const SDK_VERSION = '0.2.1'
+const SDK_VERSION = '0.3.0'
 
 function isProblem(value: unknown): value is ProblemDetails {
   return typeof value === 'object' && value !== null
@@ -121,7 +121,7 @@ export class HttpClient {
     // client. Refuse loudly where we can tell.
     if ('document' in globalThis && !('process' in globalThis)) {
       throw new TypeError(
-        '@duplex-sdk/server is running in a browser. It holds your secret key and must only run on your server — mint tokens there and send the client only the token.',
+        '@duplex-sdk/server is running in a browser. It holds your secret key and must only run on your server - mint tokens there and send the client only the token.',
       )
     }
 
@@ -155,7 +155,7 @@ export class HttpClient {
       headers['Content-Type'] = 'application/json'
     }
     // Every write is retry-safe by default. Doing this per request rather than
-    // per attempt is the whole point — the same key has to survive the retry.
+    // per attempt is the whole point - the same key has to survive the retry.
     if (method === 'POST') {
       headers['Idempotency-Key'] = init.options?.idempotencyKey ?? newIdempotencyKey()
     }

@@ -56,7 +56,7 @@ function withParams(params: object | undefined) {
  *
  * const room = await duplex.rooms.create({ name: 'ride-4821', record: true })
  * const token = await duplex.tokens.create({ room_id: room.id, identity: 'driver-77' })
- * // send `token.token` and `token.url` to the client — never the API key
+ * // send `token.token` and `token.url` to the client - never the API key
  * ```
  *
  * Resources are grouped the way the URLs are, so a method is findable from the
@@ -69,7 +69,7 @@ export class Duplex {
   readonly storage: Storage
   readonly usage: Usage
   readonly webhookEndpoints: WebhookEndpoints
-  /** Signature verification. Stateless — no API key needed. */
+  /** Signature verification. Stateless - no API key needed. */
   readonly webhooks = new Webhooks()
 
   constructor(options: ClientOptions) {
@@ -121,7 +121,7 @@ class Rooms {
     return this.http.request('GET', `/v1/rooms/${id(roomId)}`, withOptions(options))
   }
 
-  /** Idempotent — ending an ended room returns it rather than failing. */
+  /** Idempotent - ending an ended room returns it rather than failing. */
   end(roomId: string, options?: RequestOptions): Promise<Deleted> {
     return this.http.request('DELETE', `/v1/rooms/${id(roomId)}`, withOptions(options))
   }
@@ -159,7 +159,7 @@ class Tokens {
   constructor(private readonly http: HttpClient) {}
 
   /**
-   * Mint a join token. This is the only thing your client ever receives — the
+   * Mint a join token. This is the only thing your client ever receives - the
    * token opens exactly one room, for the role you chose, until it expires.
    */
   create(params: CreateTokenParams, options?: RequestOptions): Promise<Token> {
@@ -195,10 +195,10 @@ class Recordings {
   }
 
   /**
-   * A signed, expiring link straight to storage — your own bucket, when the
+   * A signed, expiring link straight to storage - your own bucket, when the
    * project forwards there.
    *
-   * Only available once the recording reports `completed` — that is the point
+   * Only available once the recording reports `completed` - that is the point
    * the upload finished. Do not store the URL; mint a new one when you need it.
    */
   downloadUrl(

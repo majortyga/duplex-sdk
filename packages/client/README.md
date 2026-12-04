@@ -141,14 +141,14 @@ Read `call.peers` for the current list. The `peers` event updates when someone j
 
 Attach a camera or screen-share track to a video element with `track.attach(element)`. Detach that same track from the element when the track changes or the element is removed. If you choose `audio: 'manual'`, attach each remote microphone to your own audio element. Leave your local microphone out of playback to avoid feedback.
 
-| Action                                                   | API                                                     |
-| -------------------------------------------------------- | ------------------------------------------------------- |
-| Start or stop sharing your microphone or camera          | `setMicrophone(enabled)`, `setCamera(enabled)`          |
-| Switch between front and rear cameras where available    | `flipCamera()`                                          |
-| Find or switch a camera, microphone, or supported output | `listDevices(kind)`, `switchDevice(kind, deviceId)`     |
-| Select whether to receive one participant's video        | `setParticipantVideo(identity, enabled)`                |
-| Share or stop sharing the screen on a supported browser  | `setScreenShare(enabled)`                               |
-| Send text or binary data to participants                 | `sendMessage(payload, options)` and the `message` event |
+| Action                                                   | API                                                            |
+| -------------------------------------------------------- | -------------------------------------------------------------- |
+| Start or stop sharing your microphone or camera          | `setMicrophone(enabled)`, `setCamera(enabled)`                 |
+| Switch between front and rear cameras where available    | `flipCamera()`                                                 |
+| Find or switch a camera, microphone, or supported output | `listDevices(kind)`, `switchDevice(kind, deviceId)`            |
+| Select whether to receive one participant's video        | `setParticipantVideo(identity, enabled)`                       |
+| Share or stop sharing the screen on a supported browser  | `setScreenShare(enabled)`, `isScreenSharing`, `canShareScreen` |
+| Send text or binary data to participants                 | `sendMessage(payload, options)` and the `message` event        |
 
 Device kinds are `audioinput`, `videoinput`, and `audiooutput`. Device labels can be empty until permission is granted. Audio output selection depends on browser support. Call `leave()` when the user leaves your call screen. The function returned by `call.on()` removes that event listener.
 

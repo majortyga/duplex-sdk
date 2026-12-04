@@ -34,7 +34,7 @@ export type { ConnectionInfo } from './stats.js'
 /**
  * A Duplex call, on the web and on React Native.
  *
- * The surface is a handful of verbs — join, camera, microphone, leave — plus a
+ * The surface is a handful of verbs - join, camera, microphone, leave - plus a
  * list of people and their tracks. Everything a real-time transport normally
  * makes you configure (adaptive quality, layer selection, relay fallback,
  * reconnection, remote audio playback) is decided here, because there is one
@@ -79,6 +79,39 @@ export interface Peer {
   screenShare?: PeerTrack | null
 }
 
+/** Options for `setScreenShare(true, options)`. */
+export interface ScreenShareOptions {
+  /**
+   * Also share the sound of the tab or screen. Only some browsers and only some
+   * sources (usually a browser tab) can provide it. Default false.
+   */
+  audio?: boolean
+  /**
+   * What the picture is mostly of, so the encoder can favour it: `text` and
+   * `detail` keep slides and code sharp, `motion` favours smooth video.
+   * Default `detail`.
+   */
+  contentHint?: 'detail' | 'text' | 'motion'
+}
+
+/** Whether this runtime can capture a screen. False on most phones' browsers and in non-secure pages. */
+function canCaptureScreen(): boolean {
+  if (typeof navigator === 'undefined') return false
+  // React Native has no `mediaDevices.getDisplayMedia` to probe: capture is
+  // provided natively (Android foreground service, iOS broadcast extension), and
+  // the platform reports a clear error if the app has not set that up.
+  if (navigator.product === 'ReactNative') return true
+  // Undefined outside a secure context, whatever the DOM types say.
+  const devices: MediaDevices | undefined = navigator.mediaDevices
+  return typeof devices?.getDisplayMedia === 'function'
+}
+
+/** The person closed the picker or refused the prompt. Not a failure worth reporting. */
+function wasDismissed(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('name' in error)) return false
+  return error.name === 'NotAllowedError' || error.name === 'AbortError'
+}
+
 export type CallState = 'connecting' | 'connected' | 'reconnecting' | 'left'
 
 /** Why the call ended, once `state` is `left`. */
@@ -110,7 +143,7 @@ export interface CallEvents {
   message(message: CallMessage): void
   /**
    * The measured health of this device's link changed. Driven by real stats,
-   * sampled on an interval — not by the transport's own coarse signal.
+   * sampled on an interval - not by the transport's own coarse signal.
    */
   health(health: ConnectionHealth): void
   diagnostics(diagnostics: CallDiagnostics): void
@@ -127,7 +160,7 @@ export interface AudioFirstOptions {
   /**
    * Suspend video after sustained poor network health, audible-media
    * impairment, or estimated upstream bandwidth below 150 kbps.
-   * Default 8000ms — long enough that a passing blip does not kill the camera.
+   * Default 8000ms - long enough that a passing blip does not kill the camera.
    */
   suspendAfterMs?: number
   /**
@@ -170,14 +203,14 @@ export interface CallOptions {
   callId?: string
   /** Opt in to fresh-token recovery if the transport cannot reconnect. */
   recovery?: CallRecoveryOptions
-  /** Publish the camera on join. Default false — ask before taking a camera. */
+  /** Publish the camera on join. Default false - ask before taking a camera. */
   camera?: boolean
   /** Publish the microphone on join. Default true. */
   microphone?: boolean
   /**
    * Remote audio playback.
    *
-   * `auto` (default): the SDK plays everyone's audio for you — on the web via
+   * `auto` (default): the SDK plays everyone's audio for you - on the web via
    * hidden `<audio>` elements, on React Native through the native stack. You
    * never render anything to hear the call.
    *
@@ -189,14 +222,14 @@ export interface CallOptions {
    *
    * `auto` (default) caps high and lets WebRTC's own congestion control pick
    * a level; the others set a fixed ceiling. See `listQualityProfiles()` for
-   * what each one costs. A profile is a ceiling, never a floor — quality
+   * what each one costs. A profile is a ceiling, never a floor - quality
    * always falls below it on a bad link, by design.
    */
   quality?: MediaQualityProfile
   /**
    * Receive other people's video. Defaults to the quality profile's setting
    * (false for `audio-saver`, true otherwise). False makes this an audio-only
-   * client that never downloads video at all — the right choice for voice
+   * client that never downloads video at all - the right choice for voice
    * products on metered mobile data.
    */
   receiveVideo?: boolean
@@ -206,7 +239,7 @@ export interface CallOptions {
    * is better than one where nobody can be understood.
    *
    * `false` turns it off entirely and leaves congestion wholly to the
-   * transport, which will still drop video layers — it just will not stop
+   * transport, which will still drop video layers - it just will not stop
    * sending video altogether.
    */
   audioFirst?: boolean | AudioFirstOptions
@@ -254,7 +287,7 @@ export interface CallDevice {
  *
  * The roster is rebuilt on every room event, and active-speaker changes alone
  * fire several times a second. If each rebuild minted a fresh `PeerTrack`, any
- * consumer keying on it — `useEffect(…, [peer.camera])` is the obvious one —
+ * consumer keying on it - `useEffect(…, [peer.camera])` is the obvious one -
  * would detach and reattach the media element at that rate, which stutters the
  * video and clicks the audio. A WeakMap because the entry should disappear
  * when the track does.
@@ -399,7 +432,7 @@ export class DuplexCall {
   private joinStartedAt = 0
   private reconnectStartedAt: number | null = null
 
-  /** When health first went bad, or first went good — whichever we are waiting on. */
+  /** When health first went bad, or first went good - whichever we are waiting on. */
   private unhealthySince: number | null = null
   private videoRecoveryMs = 0
   private lastVideoRecoverySampleAt: number | null = null
@@ -1135,7 +1168,7 @@ export class DuplexCall {
       this.emitError(
         new DuplexCallError(
           'device_denied',
-          'Camera and microphone need a secure page — serve over HTTPS (localhost is fine).',
+          'Camera and microphone need a secure page - serve over HTTPS (localhost is fine).',
         ),
       )
     } else {
@@ -1329,18 +1362,60 @@ export class DuplexCall {
     this.emitPeers()
   }
 
-  /** Share the screen on platforms with screen-capture support. */
-  async setScreenShare(on: boolean): Promise<void> {
-    try {
-      await this.room.localParticipant.setScreenShareEnabled(on)
-    } catch (error) {
-      throw toCallError(error)
-    }
-    this.emitPeers()
+  /** True where this runtime can capture a screen. Hide the button when it is false. */
+  get canShareScreen(): boolean {
+    return canCaptureScreen()
+  }
+
+  /** Whether you are sharing your screen right now, including after the browser's own Stop sharing button. */
+  get isScreenSharing(): boolean {
+    return this.room.localParticipant.isScreenShareEnabled
   }
 
   /**
-   * Switch between the front and back camera — phones and tablets. A no-op
+   * Share your screen, or stop.
+   *
+   * Resolves to whether you are sharing afterwards. If the person closes the
+   * picker or declines the prompt that is an answer, not an error, so it
+   * resolves `false` rather than rejecting. It rejects with `unsupported` where
+   * the runtime cannot capture a screen, and with `device_denied` when the token
+   * was minted with `screen_share: false`.
+   */
+  async setScreenShare(on: boolean, options: ScreenShareOptions = {}): Promise<boolean> {
+    if (on && !canCaptureScreen()) {
+      throw new DuplexCallError(
+        'unsupported',
+        'Screen sharing is not available in this browser or app.',
+      )
+    }
+    try {
+      await this.room.localParticipant.setScreenShareEnabled(
+        on,
+        on
+          ? { audio: options.audio ?? false, contentHint: options.contentHint ?? 'detail' }
+          : undefined,
+      )
+    } catch (error) {
+      if (on && wasDismissed(error)) {
+        this.emitPeers()
+        return this.isScreenSharing
+      }
+      const message = error instanceof Error ? error.message.toLowerCase() : ''
+      if (on && message.includes('permission')) {
+        throw new DuplexCallError(
+          'device_denied',
+          'This token does not allow screen sharing. Mint it with screen_share enabled.',
+          error,
+        )
+      }
+      throw toCallError(error)
+    }
+    this.emitPeers()
+    return this.isScreenSharing
+  }
+
+  /**
+   * Switch between the front and back camera - phones and tablets. A no-op
    * while the camera is off, except that the next `setCamera(true)` uses it.
    */
   async flipCamera(): Promise<void> {
@@ -1398,7 +1473,7 @@ export class DuplexCall {
   }
 
   /**
-   * The network path this call is using right now — `direct`, `stun`, or
+   * The network path this call is using right now - `direct`, `stun`, or
    * `relay` (TURN). Join with `forceRelay: true` and expect `relay` to
    * prove the TURN server works end to end.
    */

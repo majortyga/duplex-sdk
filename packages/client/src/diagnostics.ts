@@ -3,7 +3,7 @@
  *
  * Everything here comes out of `RTCStatsReport`. Nothing is simulated, and a
  * field that the browser does not report is `null` rather than a plausible
- * number — a diagnostics panel that invents values is worse than one that
+ * number - a diagnostics panel that invents values is worse than one that
  * admits a gap, because it gets believed.
  *
  * Rates (kbps, fps, loss) need two samples to exist at all, so the collector
@@ -77,7 +77,7 @@ export interface CallDiagnostics {
   protocol: IceProtocol
   /** For a relay, how this device reaches the TURN server. */
   relayProtocol: RelayProtocol | null
-  /** The far end's candidate type — `relay` on both sides means two relays. */
+  /** The far end's candidate type - `relay` on both sides means two relays. */
   remoteCandidateType: string | null
   /** Round trip to the media server, from ICE consent checks. */
   rttMs: number | null
@@ -110,7 +110,7 @@ export interface CallDiagnostics {
  * intelligibility, which is why its bands are tighter.
  *
  * The limits worth knowing: these are instantaneous samples, so a single
- * reading says little — `classifyHealth` is meant to be fed a smoothed value
+ * reading says little - `classifyHealth` is meant to be fed a smoothed value
  * or read repeatedly. And they describe *this* leg to the SFU only; they
  * cannot see the other participant's link, which may be far worse.
  */
@@ -249,7 +249,7 @@ function str(stat: Stat | undefined, key: string): string | null {
 /** A snapshot of the counters a rate has to be derived from. */
 interface Sample {
   at: number
-  /** Keyed by `${type}:${kind}` — summed across tracks of the same kind. */
+  /** Keyed by `${type}:${kind}` - summed across tracks of the same kind. */
   bytes: Map<string, number>
   packets: Map<string, { received: number; lost: number }>
 }
@@ -279,8 +279,8 @@ function rate(
  * Turns successive stats reports into rates and a health grade.
  *
  * One collector per call. It is stateful on purpose: a bitrate is a
- * difference, and the only alternative — asking the caller to keep the
- * previous report — pushes the arithmetic into every application.
+ * difference, and the only alternative - asking the caller to keep the
+ * previous report - pushes the arithmetic into every application.
  */
 export class DiagnosticsCollector {
   private previous: Sample | null = null

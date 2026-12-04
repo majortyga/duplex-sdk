@@ -14,6 +14,7 @@ export {
   type LeftReason,
   type Peer,
   type PeerTrack,
+  type ScreenShareOptions,
   type SendMessageOptions,
 } from './call.js'
 export type { CallConnectionStatus, CallRecoveryOptions } from './call-continuity.js'

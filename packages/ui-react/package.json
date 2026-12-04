@@ -1,7 +1,7 @@
 {
   "name": "@duplex-sdk/react",
-  "version": "0.2.1",
-  "description": "React components and hooks for Duplex calls \u2014 join a room, render participants, control devices.",
+  "version": "0.3.0",
+  "description": "React components and hooks for Duplex calls - join a room, render participants, control devices.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",

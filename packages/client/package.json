@@ -1,6 +1,6 @@
 {
   "name": "@duplex-sdk/client",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -26,7 +26,7 @@
   "dependencies": {
     "livekit-client": "^2.21.0"
   },
-  "description": "Browser SDK for Duplex calls \u2014 join a room with a token, render participants, control devices.",
+  "description": "Browser SDK for Duplex calls - join a room with a token, render participants, control devices.",
   "license": "MIT",
   "keywords": [
     "duplex",

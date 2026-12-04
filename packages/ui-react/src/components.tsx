@@ -8,7 +8,7 @@ import { useCall, type UseCallOptions, type UseCallResult } from './useCall.js'
  * Drop-in components for the common case.
  *
  * Every one of them is thin, unopinionated about layout, and accepts
- * `className` — they exist so a working call takes ten lines, not so they
+ * `className` - they exist so a working call takes ten lines, not so they
  * become the only way to build one. When they stop fitting, `useCall` is the
  * same hook they are written against.
  *
@@ -39,7 +39,7 @@ export function CallProvider({ children, ...options }: CallProviderProps) {
  * Binds a track to a media element for as long as it is the same track.
  *
  * `@duplex-sdk/client` keeps one wrapper per underlying track, so this effect does
- * not re-run on every roster update — which is what stops the video stuttering
+ * not re-run on every roster update - which is what stops the video stuttering
  * whenever somebody speaks.
  */
 function useAttached<T extends HTMLMediaElement>(track: PeerTrack | null, enabled = true) {
@@ -103,8 +103,41 @@ export function VideoTile({ peer, className, placeholder, showName = true }: Vid
   )
 }
 
+export interface ScreenShareTileProps {
+  peer: Peer
+  className?: string
+}
+
 /**
- * Plays one remote participant's audio — only with `audio: 'manual'`.
+ * Someone's shared screen. Fitted with `contain`, never cropped, because a
+ * cropped slide or terminal is a useless one.
+ */
+export function ScreenShareTile({ peer, className }: ScreenShareTileProps) {
+  const videoRef = useAttached<HTMLVideoElement>(peer.screenShare ?? null)
+  if (peer.screenShare == null) {
+    return null
+  }
+  const label = peer.name ?? peer.identity
+  return (
+    <div
+      className={['dpx-tile', 'dpx-tile--screen', className].filter(Boolean).join(' ')}
+      data-quality={peer.connectionQuality}
+    >
+      {/* Never plays sound: shared-tab audio, if any, arrives as its own audio track. */}
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted
+        className="dpx-tile__video dpx-tile__video--screen"
+      />
+      <span className="dpx-tile__name">{peer.isLocal ? 'Your screen' : `${label}'s screen`}</span>
+    </div>
+  )
+}
+
+/**
+ * Plays one remote participant's audio - only with `audio: 'manual'`.
  *
  * The default (`audio: 'auto'`) has the SDK play everyone for you, so this
  * renders nothing then; rendering it as well would play each voice twice.
@@ -144,13 +177,19 @@ export interface CallGridProps {
 }
 
 export function CallGrid({ className, renderPeer }: CallGridProps) {
-  const { peers } = useCallContext()
+  const { peers, screenSharers } = useCallContext()
+  const presenting = screenSharers.length > 0
   return (
     <div
       className={['dpx-grid', className].filter(Boolean).join(' ')}
       // Drives the column count in CSS without a resize observer.
       data-count={Math.min(peers.length, 9)}
+      // With a screen on show the grid becomes a stage: the screen large, people beside it.
+      data-presenting={presenting ? 'true' : undefined}
     >
+      {screenSharers.map((peer) => (
+        <ScreenShareTile key={`${peer.identity}:screen`} peer={peer} />
+      ))}
       {peers.map((peer) =>
         renderPeer ? (
           <div key={peer.identity}>{renderPeer(peer)}</div>
@@ -193,6 +232,29 @@ export function CameraButton({ className, children }: ControlProps) {
       onClick={() => void setCamera(!isCameraOn)}
     >
       {children ?? (isCameraOn ? 'Stop video' : 'Start video')}
+    </button>
+  )
+}
+
+/**
+ * Share or stop sharing the screen. Renders nothing where the runtime cannot
+ * capture a screen, so it is safe to leave in every layout.
+ */
+export function ScreenShareButton({ className, children }: ControlProps) {
+  const { isScreenSharing, canShareScreen, setScreenShare } = useCallContext()
+  if (!canShareScreen) {
+    return null
+  }
+  return (
+    <button
+      type="button"
+      aria-pressed={isScreenSharing}
+      className={['dpx-btn', isScreenSharing ? 'dpx-btn--on' : '', className]
+        .filter(Boolean)
+        .join(' ')}
+      onClick={() => void setScreenShare(!isScreenSharing)}
+    >
+      {children ?? (isScreenSharing ? 'Stop sharing' : 'Share screen')}
     </button>
   )
 }
@@ -252,6 +314,7 @@ export function CallControls({ className, onLeave }: { className?: string; onLea
       <StartAudioButton />
       <MicrophoneButton />
       <CameraButton />
+      <ScreenShareButton />
       <LeaveButton {...(onLeave && { onLeave })} />
     </div>
   )

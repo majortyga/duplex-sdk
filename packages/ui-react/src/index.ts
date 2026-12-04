@@ -9,11 +9,14 @@ export {
   CallControls,
   MicrophoneButton,
   CameraButton,
+  ScreenShareButton,
+  ScreenShareTile,
   LeaveButton,
   StartAudioButton,
   FlipCameraButton,
   type CallProviderProps,
   type VideoTileProps,
+  type ScreenShareTileProps,
   type CallGridProps,
   type ControlProps,
 } from './components.js'
@@ -25,4 +28,5 @@ export type {
   LeftReason,
   Peer,
   PeerTrack,
+  ScreenShareOptions,
 } from '@duplex-sdk/client'

@@ -1,6 +1,6 @@
 /*
  * Optional. Import it for a working default, or skip it and style the class
- * names yourself — nothing here is required for the components to function.
+ * names yourself - nothing here is required for the components to function.
  *
  * Everything is driven by custom properties so a host app can retheme it
  * without overriding a single rule.
@@ -179,4 +179,36 @@
   .dpx-tile {
     transition: none;
   }
+}
+
+/* ── screen sharing ─────────────────────────────────────────────────────── */
+
+/* A shared screen is never cropped: slides and terminals are read, not glanced at. */
+.dpx-tile--screen {
+  background: #000;
+}
+
+.dpx-tile__video--screen {
+  object-fit: contain;
+}
+
+/* With a screen on show the grid becomes a stage. */
+.dpx-grid[data-presenting='true'] {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.dpx-grid[data-presenting='true'] > .dpx-tile--screen {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 560px) {
+  .dpx-grid[data-presenting='true'] {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.dpx-btn--on {
+  background: #e7f2fd;
+  border-color: rgba(26, 110, 190, 0.35);
+  color: #164f86;
 }

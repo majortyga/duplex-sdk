@@ -1,7 +1,7 @@
 # `@duplex-sdk/react`
 
 React components and a hook, built on [`@duplex-sdk/client`](README.md). The
-components exist so a working call takes ten lines — not so they become the only
+components exist so a working call takes ten lines - not so they become the only
 way to build one. When they stop fitting, `useCall` is the same hook they are
 written against, so there is no migration.
 
@@ -15,7 +15,7 @@ Works in React DOM and React Native.
 
 ```jsx
 import { CallProvider, CallGrid, CallAudio, CallControls } from '@duplex-sdk/react'
-import '@duplex-sdk/react/styles.css' // optional — style the dpx- classes yourself instead
+import '@duplex-sdk/react/styles.css' // optional - style the dpx- classes yourself instead
 
 export function Call({ token, url }) {
   return (
@@ -68,7 +68,7 @@ Everything [`CallOptions`](README.md#calloptions) accepts except `token` and
 
 | Option            | Type                   | Default      | Notes                                                    |
 | ----------------- | ---------------------- | ------------ | -------------------------------------------------------- |
-| `token`           | string \| null         | **required** | **Null holds the hook idle** — useful while you fetch it |
+| `token`           | string \| null         | **required** | **Null holds the hook idle** - useful while you fetch it |
 | `url`             | string \| null         | **required** |                                                          |
 | `camera`          | boolean                | `false`      |                                                          |
 | `microphone`      | boolean                | `true`       |                                                          |
@@ -76,11 +76,11 @@ Everything [`CallOptions`](README.md#calloptions) accepts except `token` and
 | `receiveVideo`    | boolean                | `true`       |                                                          |
 | `forceRelay`      | boolean                | `false`      |                                                          |
 | `audioProcessing` | object                 | all on       |                                                          |
-| `onError`         | `(error) => void`      | —            |                                                          |
-| `onMessage`       | `(message) => void`    | —            | Data messages from other participants                    |
+| `onError`         | `(error) => void`      | -            |                                                          |
+| `onMessage`       | `(message) => void`    | -            | Data messages from other participants                    |
 
 Passing `token: null` is the idiomatic way to render the call UI before the
-token has arrived — the hook sits in `'idle'` and joins as soon as you have one:
+token has arrived - the hook sits in `'idle'` and joins as soon as you have one:
 
 ```jsx
 const { data } = useSWR('/api/call-token', fetcher)
@@ -89,22 +89,23 @@ const callState = useCall({ token: data?.token ?? null, url: data?.url ?? null, 
 
 ### Result
 
-| Field                                                         | Type                      | Notes                                                           |
-| ------------------------------------------------------------- | ------------------------- | --------------------------------------------------------------- |
-| `peers`                                                       | `Peer[]`                  | Everyone, local first                                           |
-| `me`                                                          | `Peer` \| null            | You. Null before the call connects                              |
-| `others`                                                      | `Peer[]`                  | Everyone else — the common case for a grid                      |
-| `state`                                                       | `CallState` \| `'idle'`   | `'idle'` while `token` is null                                  |
-| `leftReason`                                                  | `LeftReason` \| null      | Why the call ended                                              |
-| `isCameraOn` / `isMicrophoneOn`                               | boolean                   | What is actually live, not what was last requested              |
-| `canPlayAudio`                                                | boolean                   | False while the browser is blocking autoplay                    |
-| `audioMode`                                                   | `'auto'` \| `'manual'`    |                                                                 |
-| `setCamera` / `setMicrophone` / `flipCamera` / `switchDevice` | functions                 | **These never reject** — failures land in `error` and `onError` |
-| `startAudio`                                                  | function                  | Call from a click or tap                                        |
-| `sendMessage`                                                 | function                  |                                                                 |
-| `leave`                                                       | function                  |                                                                 |
-| `error`                                                       | `DuplexCallError` \| null | Most recent error                                               |
-| `call`                                                        | `DuplexCall` \| null      | The underlying call, for anything the hook does not wrap        |
+| Field                                                                            | Type                      | Notes                                                           |
+| -------------------------------------------------------------------------------- | ------------------------- | --------------------------------------------------------------- |
+| `peers`                                                                          | `Peer[]`                  | Everyone, local first                                           |
+| `me`                                                                             | `Peer` \| null            | You. Null before the call connects                              |
+| `others`                                                                         | `Peer[]`                  | Everyone else - the common case for a grid                      |
+| `state`                                                                          | `CallState` \| `'idle'`   | `'idle'` while `token` is null                                  |
+| `leftReason`                                                                     | `LeftReason` \| null      | Why the call ended                                              |
+| `isCameraOn` / `isMicrophoneOn`                                                  | boolean                   | What is actually live, not what was last requested              |
+| `isScreenSharing`                                                                | boolean                   | Whether you are sharing your screen                             |
+| `canPlayAudio`                                                                   | boolean                   | False while the browser is blocking autoplay                    |
+| `audioMode`                                                                      | `'auto'` \| `'manual'`    |                                                                 |
+| `setCamera` / `setMicrophone` / `setScreenShare` / `flipCamera` / `switchDevice` | functions                 | **These never reject** - failures land in `error` and `onError` |
+| `startAudio`                                                                     | function                  | Call from a click or tap                                        |
+| `sendMessage`                                                                    | function                  |                                                                 |
+| `leave`                                                                          | function                  |                                                                 |
+| `error`                                                                          | `DuplexCallError` \| null | Most recent error                                               |
+| `call`                                                                           | `DuplexCall` \| null      | The underlying call, for anything the hook does not wrap        |
 
 The control functions never reject, so `onClick={() => setMicrophone(false)}`
 cannot produce an unhandled rejection. Watch `error` instead.
@@ -125,7 +126,7 @@ Renders a `<VideoTile>` per peer.
 | Prop         | Notes                                              |
 | ------------ | -------------------------------------------------- |
 | `className`  | Added to `dpx-grid`                                |
-| `renderPeer` | `(peer) => ReactNode` — override the tile entirely |
+| `renderPeer` | `(peer) => ReactNode` - override the tile entirely |
 
 ```jsx
 <CallGrid renderPeer={(peer) => <MyTile key={peer.identity} peer={peer} />} />
@@ -149,7 +150,7 @@ plays one, for per-person routing.
 
 Neither renders anything visible. With the default `audio: 'auto'` the SDK
 already plays remote audio, so these matter when you are using
-`audio: 'manual'` — and `<CallAudio />` is still the safe thing to mount, since
+`audio: 'manual'` - and `<CallAudio />` is still the safe thing to mount, since
 it guarantees audio survives a tile unmounting.
 
 ### Controls
@@ -233,5 +234,5 @@ function Call({ token, url }) {
 ```
 
 When you write your own tile, attach tracks with an effect keyed on the
-**track**, not the peer — see
+**track**, not the peer - see
 [showing people](README.md#showing-people) for why that matters.

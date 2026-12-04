@@ -11,6 +11,7 @@ import {
   type DuplexCallError,
   type LeftReason,
   type Peer,
+  type ScreenShareOptions,
   type SendMessageOptions,
 } from '@duplex-sdk/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -28,7 +29,7 @@ export interface UseCallOptions extends Pick<
   CallOptions,
   'audio' | 'receiveVideo' | 'forceRelay' | 'audioProcessing'
 > {
-  /** From `POST /v1/tokens`. Null holds the hook idle — useful while you fetch it. */
+  /** From `POST /v1/tokens`. Null holds the hook idle - useful while you fetch it. */
   token: string | null
   /** From the same response. */
   url: string | null
@@ -53,12 +54,20 @@ export interface UseCallResult {
   /** Reflects what is actually live, not what was last requested. */
   isCameraOn: boolean
   isMicrophoneOn: boolean
-  /** False while the browser is blocking autoplay — offer `startAudio`. */
+  /** True while you are sharing your screen, including after the browser's own Stop sharing button. */
+  isScreenSharing: boolean
+  /** False where this runtime cannot capture a screen. Hide the button then. */
+  canShareScreen: boolean
+  /** Everyone, you included, whose screen is on show right now. */
+  screenSharers: Peer[]
+  /** False while the browser is blocking autoplay - offer `startAudio`. */
   canPlayAudio: boolean
   audioMode: 'auto' | 'manual'
   /** These never reject: failures land in `error` and `onError`. */
   setCamera(on: boolean): Promise<void>
   setMicrophone(on: boolean): Promise<void>
+  /** Resolves to whether you are sharing afterwards; closing the picker is not an error. */
+  setScreenShare(on: boolean, options?: ScreenShareOptions): Promise<boolean>
   flipCamera(): Promise<void>
   switchDevice(kind: DeviceKind, deviceId: string): Promise<void>
   /** Call from a click or tap. */
@@ -166,7 +175,7 @@ export function useCall(options: UseCallOptions): UseCallResult {
       setPeers([])
       setState('idle')
     }
-    // Token and url only — see `intentRef` above for why the device flags are
+    // Token and url only - see `intentRef` above for why the device flags are
     // deliberately not here. A new token means a different call; a toggled
     // microphone does not.
   }, [token, url, report])
@@ -186,6 +195,19 @@ export function useCall(options: UseCallOptions): UseCallResult {
 
   const setCamera = useCallback((on: boolean) => guarded((c) => c.setCamera(on)), [guarded])
   const setMicrophone = useCallback((on: boolean) => guarded((c) => c.setMicrophone(on)), [guarded])
+  const setScreenShare = useCallback(
+    async (on: boolean, shareOptions?: ScreenShareOptions) => {
+      const current = callRef.current
+      if (current === null) return false
+      try {
+        return await current.setScreenShare(on, shareOptions)
+      } catch (caught) {
+        report(caught)
+        return current.isScreenSharing
+      }
+    },
+    [report],
+  )
   const flipCamera = useCallback(() => guarded((c) => c.flipCamera()), [guarded])
   const switchDevice = useCallback(
     (kind: DeviceKind, deviceId: string) => guarded((c) => c.switchDevice(kind, deviceId)),
@@ -219,13 +241,17 @@ export function useCall(options: UseCallOptions): UseCallResult {
     me,
     others: peers.filter((peer) => !peer.isLocal),
     // Before the call connects there is no live track to read, so report the
-    // join intent; afterwards, the truth — including a camera the OS revoked.
+    // join intent; afterwards, the truth - including a camera the OS revoked.
     isCameraOn: me === null ? camera : me.camera !== null,
     isMicrophoneOn: me === null ? microphone : me.microphone !== null,
+    isScreenSharing: me?.screenShare != null,
+    canShareScreen: call?.canShareScreen ?? false,
+    screenSharers: peers.filter((peer) => peer.screenShare != null),
     canPlayAudio,
     audioMode: audio,
     setCamera,
     setMicrophone,
+    setScreenShare,
     flipCamera,
     switchDevice,
     startAudio,

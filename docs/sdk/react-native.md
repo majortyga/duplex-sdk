@@ -35,7 +35,7 @@ function Call({ token, url }: { token: string; url: string }) {
 | Operation                            | Interface                                                                   |
 | ------------------------------------ | --------------------------------------------------------------------------- |
 | Camera and microphone                | `setCamera`, `switchCamera`, `setMicrophone`                                |
-| Screen-share track                   | `setScreenShare`, `participant.screenShare`                                 |
+| Screen-share track                   | `setScreenShare`, `isScreenSharing`, `participant.screenShare`              |
 | Display metadata and active speakers | `participant.metadata`, `participant.speaking`                              |
 | Messaging and subscription           | `sendMessage`, `on('message', ...)`, `setParticipantVideo`                  |
 | Playback routes                      | `getAvailableAudioDevices`, `setAudioDevice`, `setSpeakerEnabled`           |

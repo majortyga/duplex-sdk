@@ -1,7 +1,7 @@
 {
   "name": "@duplex-sdk/server",
-  "version": "0.2.1",
-  "description": "Server SDK for the Duplex calling API \u2014 create rooms, mint tokens, record audio to your own bucket, and verify webhooks.",
+  "version": "0.3.0",
+  "description": "Server SDK for the Duplex calling API - create rooms, mint tokens, record audio to your own bucket, and verify webhooks.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",

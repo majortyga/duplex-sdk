@@ -12,7 +12,7 @@
  * a real `RTCPeerConnection`. That is an honest test of *reachability*: a
  * relay candidate only exists if the browser reached the TURN server, got
  * through whatever NAT and firewall sit in the way, authenticated, and was
- * given an allocation. It is **not** a test that media flows end to end —
+ * given an allocation. It is **not** a test that media flows end to end -
  * nothing here proves the far side can be reached, and a path reported as
  * available can still fail in a call.
  *
@@ -23,7 +23,7 @@
  * exchanges would be noise presented as a measurement.
  *
  * Bandwidth is likewise absent. Estimating it means saturating the link, which
- * is the opposite of a lightweight pre-call check — and on the metered
+ * is the opposite of a lightweight pre-call check - and on the metered
  * connections this exists to serve, actively rude.
  */
 
@@ -64,7 +64,7 @@ export interface PreCallResult {
 }
 
 export interface PreCallOptions {
-  /** The signalling URL from `POST /v1/tokens` — `wss://media.…`. */
+  /** The signalling URL from `POST /v1/tokens` - `wss://media.…`. */
   url: string
   /**
    * The ICE servers to test, with credentials, as your server obtained them.
@@ -84,7 +84,7 @@ const PREFERENCE: PreCallPath[] = ['udp', 'tcp', 'turn-udp', 'turn-tls', 'turn-t
  * Whether the signalling host answers at all.
  *
  * Deliberately an HTTP request rather than a WebSocket. A signalling socket
- * needs a join token, so a tokenless attempt is refused at the upgrade — and
+ * needs a join token, so a tokenless attempt is refused at the upgrade - and
  * a browser reports a refused upgrade through `onerror` with no detail
  * whatsoever, indistinguishable from a host that does not exist. That made an
  * earlier version of this function report every healthy deployment as
@@ -127,7 +127,7 @@ async function checkSignalling(
       reachable: false,
       handshakeMs: null,
       detail: aborted
-        ? `no answer within ${timeoutMs}ms — the host may be unreachable or blocked`
+        ? `no answer within ${timeoutMs}ms - the host may be unreachable or blocked`
         : `could not reach ${origin}: ${error instanceof Error ? error.message : String(error)}`,
     }
   } finally {
@@ -152,7 +152,7 @@ function pathOf(url: string): PreCallPath | null {
  *
  * `iceTransportPolicy: 'relay'` is what makes a TURN test a TURN test: with
  * `all`, a host candidate appears immediately and tells us nothing about the
- * relay. For the direct paths there is no policy to set — a host candidate is
+ * relay. For the direct paths there is no policy to set - a host candidate is
  * local by definition, and a server-reflexive one needs no credentials.
  */
 async function gather(
@@ -251,11 +251,11 @@ function summarise(result: Omit<PreCallResult, 'summary' | 'callable' | 'bestPat
   if (available.length === 0) {
     const tested = result.paths.length
     return tested === 0
-      ? 'Signalling works, but no media path was tested — pass iceServers to test the relay paths.'
+      ? 'Signalling works, but no media path was tested - pass iceServers to test the relay paths.'
       : 'Signalling works, but no media path is available. This network blocks WebRTC entirely; TURN over TLS on 443 is the usual remedy and it did not come up either.'
   }
   if (available.includes('udp')) {
-    return 'Direct UDP works — the best case. Calls will connect quickly and use no relay bandwidth.'
+    return 'Direct UDP works - the best case. Calls will connect quickly and use no relay bandwidth.'
   }
   if (available.includes('turn-udp') || available.includes('turn-tls')) {
     return `Direct connectivity is blocked, but the relay is reachable over ${available

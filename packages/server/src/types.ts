@@ -3,12 +3,12 @@
  *
  * Field names stay snake_case rather than being camelised on the way in. A
  * developer reading our reference and a developer reading their own code should
- * be looking at the same identifiers — a mapping layer means every field has
+ * be looking at the same identifiers - a mapping layer means every field has
  * two names and you have to know which context you are in.
  *
  * Money and quantities are strings. `numeric(18,6)` does not survive a JS
  * number, and a billing figure that is wrong in the last place is worse than
- * one you have to parse deliberately. Amounts are minor units — kobo, not naira.
+ * one you have to parse deliberately. Amounts are minor units - kobo, not naira.
  *
  * The enum unions here are checked against the API's own by a test.
  */
@@ -36,7 +36,7 @@ export type RoomStatus = (typeof ROOM_STATUSES)[number]
 export type ParticipantRole = (typeof PARTICIPANT_ROLES)[number]
 export type RecordingStatus = (typeof RECORDING_STATUSES)[number]
 /**
- * `m4a` (AAC) plays everywhere including iOS and Android — the default.
+ * `m4a` (AAC) plays everywhere including iOS and Android - the default.
  * `ogg` (Opus) is smallest at a given quality. `mp3` for legacy pipelines.
  */
 export type RecordingFormat = (typeof RECORDING_FORMATS)[number]
@@ -90,6 +90,8 @@ export interface Token {
   room_id: string
   identity: string
   role: ParticipantRole
+  /** Whether this token lets the person share their screen. */
+  screen_share: boolean
   expires_at: string
 }
 
@@ -236,7 +238,7 @@ export interface CreateRoomParams {
   /**
    * Record the call's audio automatically.
    *
-   * Arms the room rather than starting at once — a recorder cannot join an
+   * Arms the room rather than starting at once - a recorder cannot join an
    * empty room, so it begins when the first participant publishes. Billed per
    * minute on top of participant-minutes, so it is off unless you ask.
    */
@@ -260,6 +262,12 @@ export interface CreateTokenParams {
   name?: string
   /** Defaults to `publisher`. Grants are derived server-side and cannot be widened. */
   role?: ParticipantRole
+  /**
+   * Let this person share their screen. Defaults to `true` for publishers and
+   * moderators; set `false` for someone who should only use a camera and
+   * microphone. Has no effect on a `subscriber`, who cannot publish anything.
+   */
+  screen_share?: boolean
   /** 30–3600. Defaults to 600. Short is the point. */
   ttl_seconds?: number
 }

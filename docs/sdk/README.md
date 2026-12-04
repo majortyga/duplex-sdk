@@ -8,7 +8,7 @@ npm install @duplex-sdk/client
 ```
 
 Building a React app? [`@duplex-sdk/react`](react.md) gives you a working call in
-ten lines and is built on this package — you can drop down to it later without
+ten lines and is built on this package - you can drop down to it later without
 migrating anything.
 
 ## Contents
@@ -43,8 +43,8 @@ const call = await joinCall({ token, url, camera: true, microphone: true })
 `joinCall(options): Promise<DuplexCall>` resolves once connected and throws a
 [`DuplexCallError`](#errors) if it cannot connect.
 
-Everything a real-time transport usually makes you configure — adaptive
-quality, layer selection, relay fallback, reconnection, remote audio playback —
+Everything a real-time transport usually makes you configure - adaptive
+quality, layer selection, relay fallback, reconnection, remote audio playback -
 is decided for you. There is one right answer for a call product, and making
 each customer rediscover it is not a feature.
 
@@ -54,7 +54,7 @@ each customer rediscover it is not a feature.
 | ----------------------- | ---------------------- | ------------ | ----------------------------------------------------------------------- |
 | `token`                 | string                 | **required** | From `POST /v1/tokens`                                                  |
 | `url`                   | string                 | **required** | From the same response                                                  |
-| `camera`                | boolean                | `false`      | Publish the camera on join. Off by default — ask before taking a camera |
+| `camera`                | boolean                | `false`      | Publish the camera on join. Off by default - ask before taking a camera |
 | `microphone`            | boolean                | `true`       | Publish the microphone on join                                          |
 | `audio`                 | `'auto'` \| `'manual'` | `'auto'`     | Remote audio playback. See [below](#audio-autoplay)                     |
 | `receiveVideo`          | boolean                | profile      | `false` makes an audio-only client that never downloads video           |
@@ -67,7 +67,7 @@ each customer rediscover it is not a feature.
 
 `receiveVideo: false` is the right choice for a voice product on metered mobile
 data: the client never downloads video at all, rather than downloading and
-discarding it. It defaults to whatever the quality profile says — `false` for
+discarding it. It defaults to whatever the quality profile says - `false` for
 `audio-saver`, `true` otherwise.
 
 `audioFirst` gives audio priority by suspending the camera after eight seconds
@@ -92,7 +92,7 @@ to verify TURN works end to end, or for networks that let nothing else through.
 ## Showing people
 
 The SDK gives you the people on the call and their tracks. It does not give you
-markup — every product lays a call out differently, and an SDK that ships
+markup - every product lays a call out differently, and an SDK that ships
 components is one you end up fighting. Attaching a track is a single DOM call.
 
 ```js
@@ -100,7 +100,7 @@ call.on('peers', (peers) => {
   for (const peer of peers) {
     const tile = tileFor(peer.identity) // your function
 
-    // Null while the camera is off — render an avatar instead.
+    // Null while the camera is off - render an avatar instead.
     peer.camera?.attach(tile.querySelector('video'))
 
     // Never attach your own microphone: that is a feedback loop.
@@ -138,7 +138,7 @@ function Tile({ peer }) {
 
 Depend on `peer.camera`, not on `peer`. The SDK keeps **one wrapper per
 underlying track**, so `peer.camera` is referentially stable while the track is;
-`peer` itself is rebuilt on every roster change — including every time someone
+`peer` itself is rebuilt on every roster change - including every time someone
 starts or stops speaking. Keying the effect on `peer` would detach and reattach
 the element several times a second and visibly stutter the video.
 
@@ -149,7 +149,7 @@ the element several times a second and visibly stutter the video.
 | `identity`          | string                                                           | The identity you passed to `POST /v1/tokens`                     |
 | `name`              | string \| null                                                   | Display name                                                     |
 | `isLocal`           | boolean                                                          | True for the person using this browser                           |
-| `speaking`          | boolean                                                          | True while they are talking — use it for the active-speaker ring |
+| `speaking`          | boolean                                                          | True while they are talking - use it for the active-speaker ring |
 | `connectionQuality` | `'excellent'` \| `'good'` \| `'poor'` \| `'lost'` \| `'unknown'` | The media network's view of their link                           |
 | `camera`            | `PeerTrack` \| null                                              | Null while the camera is off                                     |
 | `microphone`        | `PeerTrack` \| null                                              | Null while muted                                                 |
@@ -163,7 +163,7 @@ the element several times a second and visibly stutter the video.
 | `kind`             | `'audio'` or `'video'`                               |
 | `attach(element)`  | Bind to a `<video>` or `<audio>` element             |
 | `detach(element?)` | Unbind. Omit the element to detach from all of them  |
-| `mediaStreamTrack` | The underlying W3C track — the portable escape hatch |
+| `mediaStreamTrack` | The underlying W3C track - the portable escape hatch |
 
 Use `mediaStreamTrack` to wrap the track in a `MediaStream` for React Native's
 `RTCView`, or to feed it to your own processing.
@@ -188,7 +188,7 @@ const off = call.on('peers', render)
 off()
 ```
 
-`peers` fires on **every** roster change, active-speaker changes included — that
+`peers` fires on **every** roster change, active-speaker changes included - that
 is several times a second during a conversation. Render from it, but do not do
 expensive work in it.
 
@@ -262,12 +262,13 @@ should be confirmed with a media test.
 
 ## Controls
 
-| Method              | Notes                                                                                         |
-| ------------------- | --------------------------------------------------------------------------------------------- |
-| `setCamera(on)`     | Publishing video steps this person to the ₦0.30 rate                                          |
-| `setMicrophone(on)` | Mute and unmute                                                                               |
-| `flipCamera()`      | Front ↔ back. A no-op while the camera is off, except that the next `setCamera(true)` uses it |
-| `leave()`           | Stops the meter for them. Safe to call more than once                                         |
+| Method               | Notes                                                                                                                                                             |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setCamera(on)`      | Publishing video steps this person to the ₦0.30 rate                                                                                                              |
+| `setMicrophone(on)`  | Mute and unmute                                                                                                                                                   |
+| `setScreenShare(on)` | Browser only. Resolves to whether you are now sharing; closing the picker is not an error. Needs a click or tap, and a token with `screen_share` on (the default) |
+| `flipCamera()`       | Front ↔ back. A no-op while the camera is off, except that the next `setCamera(true)` uses it                                                                     |
+| `leave()`            | Stops the meter for them. Safe to call more than once                                                                                                             |
 
 ```js
 await call.setMicrophone(false)
@@ -275,17 +276,19 @@ await call.setCamera(true)
 await call.leave()
 ```
 
-| Getter                          | Notes                                              |
-| ------------------------------- | -------------------------------------------------- |
-| `peers`                         | Everyone, local first                              |
-| `state`                         | Current `CallState`                                |
-| `leftReason`                    | Null until `state` is `'left'`                     |
-| `isCameraOn` / `isMicrophoneOn` | What is actually live, not what was last requested |
-| `canPlayAudio`                  | See below                                          |
+| Getter                          | Notes                                                                                                |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `peers`                         | Everyone, local first                                                                                |
+| `state`                         | Current `CallState`                                                                                  |
+| `leftReason`                    | Null until `state` is `'left'`                                                                       |
+| `isCameraOn` / `isMicrophoneOn` | What is actually live, not what was last requested                                                   |
+| `isScreenSharing`               | Whether you are sharing right now, including after the browser's own "Stop sharing"                  |
+| `canShareScreen`                | Whether this browser can capture a screen and the token allows it. Use it to show or hide the button |
+| `canPlayAudio`                  | See below                                                                                            |
 
 ## Audio autoplay
 
-With the default `audio: 'auto'`, the SDK plays everyone's audio for you — via
+With the default `audio: 'auto'`, the SDK plays everyone's audio for you - via
 hidden `<audio>` elements on the web, and through the native stack on React
 Native. You render nothing to hear the call.
 
@@ -298,7 +301,7 @@ call.on('audio', (canPlay) => {
 })
 ```
 
-`startAudio()` **must** be called from a click or tap handler — that is the
+`startAudio()` **must** be called from a click or tap handler - that is the
 interaction the browser is waiting for.
 
 With `audio: 'manual'`, nothing plays until you attach each `peer.microphone`
@@ -313,7 +316,7 @@ await call.switchDevice('audioinput', mics[0].deviceId)
 
 `listDevices(kind)` takes `'audioinput'`, `'videoinput'` or `'audiooutput'` and
 returns `{ deviceId, label, kind }[]`. **Labels are empty until permission has
-been granted** — so list devices after joining, not before, or build a picker
+been granted** - so list devices after joining, not before, or build a picker
 that fills in its labels once the call starts.
 
 `switchDevice` changes the camera, microphone, or (on the web) the speaker.
@@ -332,7 +335,7 @@ call.on('message', (message) => {
 | Option     | Default  | Notes                                                             |
 | ---------- | -------- | ----------------------------------------------------------------- |
 | `reliable` | `true`   | Unreliable is for high-rate, droppable data like cursor positions |
-| `topic`    | —        | Your own channel name                                             |
+| `topic`    | -        | Your own channel name                                             |
 | `to`       | everyone | Identities to deliver to                                          |
 
 A `CallMessage` carries `from` (the sender's identity, or null when the server
@@ -353,7 +356,7 @@ top of the first produces two controllers fighting.
 | `balanced`    | 640×360 @20fps   | 24 kbps | ~474 kbps | Normal mobile connectivity         |
 | `high`        | 1280×720 @30fps  | 48 kbps | ~1.7 Mbps | Stable broadband                   |
 | `hd`          | 1920×1080 @30fps | 96 kbps | ~3.1 Mbps | High-quality video communication   |
-| `auto`        | up to 1280×720   | 24 kbps | ~1.7 Mbps | Network-adaptive — **the default** |
+| `auto`        | up to 1280×720   | 24 kbps | ~1.7 Mbps | Network-adaptive - **the default** |
 
 ```js
 const call = await joinCall({ token, url, quality: 'low' })
@@ -363,14 +366,14 @@ await call.setQuality('balanced') // mid-call; restarts the camera track
 `listQualityProfiles()` returns the whole table as data, for a settings screen.
 
 `auto` caps high on purpose. The point of it is to let the estimator choose, so
-a low ceiling would defeat it — it publishes the full simulcast ladder and lets
+a low ceiling would defeat it - it publishes the full simulcast ladder and lets
 congestion control pick a rung. `balanced` caps at 360p instead, which is what
 you want when the bandwidth bill is yours and you would rather it be
 predictable.
 
 Every profile publishes Opus with DTX (nothing sent during silence) and
 in-band FEC, and audio never simulcasts. So when the estimator runs short, it
-is video that loses a rung — and past that, `audioFirst` stops video
+is video that loses a rung - and past that, `audioFirst` stops video
 altogether rather than let the call go quiet.
 
 **Where the numbers come from.** The resolutions, bitrates and frame rates are
@@ -379,11 +382,11 @@ with the transport, are what its congestion control is tuned against, and move
 with it. We chose which preset each profile caps at and which rungs sit
 beneath it; we did not invent a bitrate ladder we would then have no way to
 re-derive. The ceilings above are arithmetic on those presets, not measured
-throughput — what a given network actually delivers is always lower.
+throughput - what a given network actually delivers is always lower.
 
 ## Connection diagnostics
 
-The quick answer — which path this call took:
+The quick answer - which path this call took:
 
 ```js
 const info = await call.getConnectionInfo()
@@ -393,7 +396,7 @@ const info = await call.getConnectionInfo()
 | Field           | Notes                                                          |
 | --------------- | -------------------------------------------------------------- |
 | `route`         | `'direct'`, `'stun'`, `'relay'` or `'unknown'`                 |
-| `protocol`      | `'udp'`, `'tcp'` or `'unknown'` — this device to the first hop |
+| `protocol`      | `'udp'`, `'tcp'` or `'unknown'` - this device to the first hop |
 | `relayProtocol` | For a relay: `'udp'`, `'tcp'`, `'tls'`, or null                |
 | `rttMs`         | Round trip to the media server, or null                        |
 
@@ -436,7 +439,7 @@ call.connectionHealth // the latest grade
 
 `'excellent' | 'good' | 'fair' | 'poor' | 'critical' | 'disconnected'`
 
-The grade follows **audio** — video loss on a congested link is the system
+The grade follows **audio** - video loss on a congested link is the system
 working as intended, not a problem to report. The worst of RTT, packet loss and
 jitter decides it; averaging them would let 12% loss hide behind a good RTT,
 and a call with 12% loss is unusable whatever its latency.
@@ -450,10 +453,11 @@ and a call with 12% loss is unusable whatever its latency.
 | `critical`  | above   | above | above   |
 
 These are judgement, not measurement, and they are exposed so you can disagree
-— pass `healthThresholds` to move them. Their limits are worth knowing: they
-grade **instantaneous samples**, so one reading says little, and they describe
-only _this_ leg to the SFU. The other participant's link may be far worse and
-nothing here can see it.
+
+- pass `healthThresholds` to move them. Their limits are worth knowing: they
+  grade **instantaneous samples**, so one reading says little, and they describe
+  only _this_ leg to the SFU. The other participant's link may be far worse and
+  nothing here can see it.
 
 ## Pre-call network test
 
@@ -471,7 +475,7 @@ const result = await testNetwork({
 Each media path is tested by ICE gathering against one candidate type at a
 time, with a real `RTCPeerConnection`. A relay candidate only exists if the
 browser reached the TURN server, got through the NAT and firewall in the way,
-authenticated, and was granted an allocation — so this is an honest test of
+authenticated, and was granted an allocation - so this is an honest test of
 **reachability**.
 
 It is **not** a test that media flows end to end. Nothing here proves the far
@@ -486,13 +490,13 @@ ticket rather than a developer.
   several seconds; this test sends none, and a percentage derived from a few
   STUN exchanges would be noise presented as a measurement.
 - **No bandwidth estimate.** That means saturating the link, which is the
-  opposite of a lightweight pre-call check — and on the metered connections
+  opposite of a lightweight pre-call check - and on the metered connections
   this exists to serve, actively rude.
 - **No ICE/TCP result.** ICE/TCP candidates are advertised by the server, not
   gathered locally, so a client-side gather can prove nothing about them.
 
 `iceServers` has to come from your backend, because TURN credentials here are
-derived per session and delivered over signalling — there is no static secret
+derived per session and delivered over signalling - there is no static secret
 to hand the browser.
 
 ## Errors
@@ -533,7 +537,7 @@ try {
 | `connection_failed` | The network would not carry the call                | Offer a retry                     |
 | `unsupported`       | This runtime has no WebRTC                          | See [React Native](#react-native) |
 
-`DuplexCallError` also carries `cause` — the underlying transport error, for
+`DuplexCallError` also carries `cause` - the underlying transport error, for
 your logs.
 
 Failures _after_ joining arrive on the `error` event rather than as a throw:
@@ -543,7 +547,7 @@ call.on('error', (error) => log.warn({ code: error.code }, error.message))
 ```
 
 A refused camera is not a failed call. You are still connected and can still be
-heard — `joinCall` resolves and the camera simply stays off.
+heard - `joinCall` resolves and the camera simply stays off.
 
 ## React Native
 

@@ -2,7 +2,7 @@
  * Errors, as the API actually returns them.
  *
  * Every failure response is `application/problem+json` (RFC 9457) carrying a
- * stable `code`. That code is the contract — HTTP status alone cannot tell
+ * stable `code`. That code is the contract - HTTP status alone cannot tell
  * "this room name is taken" apart from "this idempotency key was reused", and
  * both are 409. So the code is what you branch on.
  *
@@ -43,6 +43,10 @@ export const DUPLEX_ERROR_CODES = [
   'weak_password',
   'forbidden',
   'insufficient_balance',
+  'spend_limit_reached',
+  'project_limit_reached',
+  'google_sign_in_failed',
+  'google_not_configured',
   'reset_token_invalid',
   'payments_not_configured',
   'payment_not_found',
@@ -81,7 +85,7 @@ export class DuplexError extends Error {
    */
   readonly code: DuplexErrorCode | (string & {})
   readonly status: number
-  /** Quote this to support — it identifies the exact request in our logs. */
+  /** Quote this to support - it identifies the exact request in our logs. */
   readonly requestId: string | null
   /** Present on `validation_failed`: which fields, and why. */
   readonly issues: Array<{ path: string; message: string }>
@@ -111,7 +115,7 @@ export class DuplexError extends Error {
   }
 }
 
-/** The request never reached us — DNS, TLS, timeout, socket reset. */
+/** The request never reached us - DNS, TLS, timeout, socket reset. */
 export class DuplexConnectionError extends Error {
   constructor(
     message: string,

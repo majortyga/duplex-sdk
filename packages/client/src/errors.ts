@@ -38,7 +38,7 @@ const DENIED =
 /**
  * A named DOM-style error, without touching `DOMException`.
  *
- * `DOMException` does not exist on React Native — `instanceof DOMException`
+ * `DOMException` does not exist on React Native - `instanceof DOMException`
  * there throws a ReferenceError and turns a refused microphone into a crash.
  * Reading `name` works on every runtime, and react-native-webrtc's permission
  * errors carry the same names the browser uses.
@@ -70,7 +70,7 @@ function connectionReason(error: unknown): number | null {
  *
  * Prefers structured signals (error names, reason codes) and falls back to
  * message text only where the transport gives nothing better. The alternative
- * — re-exporting the transport's error classes — would put its names in your
+ * - re-exporting the transport's error classes - would put its names in your
  * `catch` blocks and make them part of our public contract forever.
  */
 export function toCallError(error: unknown): DuplexCallError {
@@ -106,7 +106,7 @@ export function toCallError(error: unknown): DuplexCallError {
   if (connectionReason(error) === 0) {
     return new DuplexCallError(
       'token_rejected',
-      'This token was rejected. Tokens open one room and expire — mint a fresh one from your server.',
+      'This token was rejected. Tokens open one room and expire - mint a fresh one from your server.',
       error,
     )
   }
@@ -120,7 +120,7 @@ export function toCallError(error: unknown): DuplexCallError {
   if (lower.includes('token') || lower.includes('unauthorized') || lower.includes('401')) {
     return new DuplexCallError(
       'token_rejected',
-      'This token was rejected. Tokens open one room and expire — mint a fresh one from your server.',
+      'This token was rejected. Tokens open one room and expire - mint a fresh one from your server.',
       error,
     )
   }

@@ -3,8 +3,8 @@
  *
  * Read from the WebRTC stats of the selected ICE candidate pair:
  *
- *   direct  a host candidate — same network, or a public IP
- *   stun    a server-reflexive candidate — through NAT, no relay
+ *   direct  a host candidate - same network, or a public IP
+ *   stun    a server-reflexive candidate - through NAT, no relay
  *   relay   through the TURN server
  *
  * This is how you prove TURN works: join with `forceRelay: true` and check

@@ -31,7 +31,7 @@ export const SIGNATURE_TOLERANCE_SECONDS = 300
 export const SIGNATURE_HEADER = 'X-Signature'
 
 interface BaseEvent<T extends EventType, D> {
-  /** Unique per event. Use it to make your handler idempotent — we retry. */
+  /** Unique per event. Use it to make your handler idempotent - we retry. */
   id: string
   object: 'event'
   type: T
@@ -55,7 +55,7 @@ interface RecordingData extends RoomData {
   egress_id: string
   /** Seconds of recorded media. Null if the recording failed before any. */
   duration_s: number | null
-  /** Bytes, as a string — files exceed what a JS number holds exactly. */
+  /** Bytes, as a string - files exceed what a JS number holds exactly. */
   size_bytes: string | null
   /** The object key in your bucket. Fetch it with `recordings.downloadUrl()`. */
   storage_key: string | null
@@ -115,7 +115,7 @@ export class Webhooks {
    * Verify a delivery and return the typed event.
    *
    * ```ts
-   * // Express — note express.raw, not express.json
+   * // Express - note express.raw, not express.json
    * app.post('/webhooks', express.raw({ type: 'application/json' }), (req, res) => {
    *   const event = duplex.webhooks.constructEvent(
    *     req.body,                       // a Buffer, unparsed
@@ -132,7 +132,7 @@ export class Webhooks {
    *       break
    *   }
    *
-   *   // Answer 2xx fast. Do the work afterwards — we retry on anything else.
+   *   // Answer 2xx fast. Do the work afterwards - we retry on anything else.
    *   res.sendStatus(204)
    * })
    * ```
@@ -172,7 +172,7 @@ export class Webhooks {
     // and the comparison itself must not leak where the difference is.
     if (a.length !== b.length || !timingSafeEqual(a, b)) {
       throw new WebhookSignatureError(
-        'Signature does not match. Verify against the raw request body — a parsed and re-serialised body will never match.',
+        'Signature does not match. Verify against the raw request body - a parsed and re-serialised body will never match.',
       )
     }
 
