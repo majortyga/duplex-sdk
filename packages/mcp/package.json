@@ -1,0 +1,54 @@
+{
+  "name": "@duplex-sdk/mcp",
+  "version": "0.1.0",
+  "description": "MCP server for the Duplex calling API: search and read the docs, estimate costs, and (with an API key) create rooms, mint tokens and manage recordings from your AI assistant.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "duplex-mcp": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "duplex",
+    "voice",
+    "video",
+    "calling",
+    "webrtc"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "docs:bundle": "node scripts/bundle-docs.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/majortyga/duplex-sdk.git",
+    "directory": "packages/mcp"
+  },
+  "homepage": "https://api.duplex.ng/docs/ai",
+  "dependencies": {
+    "@duplex-sdk/server": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}

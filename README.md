@@ -11,6 +11,11 @@ Official public SDK source and integration examples for [Duplex](https://duplex.
 | `@duplex-sdk/react` | React components and hooks |
 | `@duplex-sdk/react-native` | React Native calls |
 | `@duplex-sdk/telcom-adapter` | Native call integration |
+| `@duplex-sdk/mcp` | MCP server for AI assistants |
+
+## Build with AI
+
+In Claude Code: `/plugin marketplace add majortyga/duplex-sdk`, then `/plugin install duplex@duplex`. Any other MCP client: `npx -y @duplex-sdk/mcp`.
 
 Install the SDK for your platform with npm or pnpm. See [SDK documentation](docs/sdk/README.md), [examples](examples/) and [API reference](https://api.duplex.ng/docs).
 

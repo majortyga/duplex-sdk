@@ -195,6 +195,21 @@ class Recordings {
   }
 
   /**
+   * Permanently deletes the recording's file - from your own bucket or from ours.
+   *
+   * Irreversible. The record is kept, with `deleted_at` set, so usage history
+   * still adds up. Deleting one that is already gone returns it unchanged.
+   * Throws `recording_still_active` while it is being captured - `stop` it first.
+   */
+  deleteFile(recordingId: string, options?: RequestOptions): Promise<Recording> {
+    return this.http.request(
+      'DELETE',
+      `/v1/recordings/${id(recordingId)}/file`,
+      withOptions(options),
+    )
+  }
+
+  /**
    * A signed, expiring link straight to storage - your own bucket, when the
    * project forwards there.
    *

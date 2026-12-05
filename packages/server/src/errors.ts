@@ -31,6 +31,8 @@ export const DUPLEX_ERROR_CODES = [
   'recording_already_active',
   'recording_not_active',
   'recording_not_ready',
+  'recording_still_active',
+  'recording_deleted',
   'storage_not_configured',
   'storage_misconfigured',
   'webhook_endpoint_not_found',

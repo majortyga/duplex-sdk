@@ -1389,10 +1389,26 @@ export class DuplexCall {
       )
     }
     try {
+      const screen = QUALITY_PROFILES[this.profile].screenShare
       await this.room.localParticipant.setScreenShareEnabled(
         on,
         on
-          ? { audio: options.audio ?? false, contentHint: options.contentHint ?? 'detail' }
+          ? {
+              audio: options.audio ?? false,
+              contentHint: options.contentHint ?? 'detail',
+              // Captured no larger than it will be sent: a 1080p capture squeezed
+              // into a 720p budget costs the CPU of the first and delivers the second.
+              resolution: screen.resolution,
+            }
+          : undefined,
+        on
+          ? {
+              screenShareEncoding: screen.encoding,
+              // The profile's degradation preference is written for a face. For
+              // a screen, drop frames before sharpness - text that is smeared
+              // is unreadable, text that updates a little late is not.
+              degradationPreference: 'maintain-resolution',
+            }
           : undefined,
       )
     } catch (error) {

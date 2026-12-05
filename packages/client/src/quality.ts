@@ -33,7 +33,7 @@
  * `DuplexCall` will suspend video outright rather than let a call go silent.
  */
 
-import { AudioPresets, VideoPresets, type VideoPreset } from 'livekit-client'
+import { AudioPresets, ScreenSharePresets, VideoPreset, VideoPresets } from 'livekit-client'
 
 export type MediaQualityProfile = 'audio-saver' | 'low' | 'balanced' | 'high' | 'hd' | 'auto'
 
@@ -49,6 +49,18 @@ export interface QualityProfileShape {
    */
   readonly simulcastLayers: readonly VideoPreset[]
   readonly audio: { readonly maxBitrate: number }
+  /**
+   * The most a shared screen is ever captured and sent at.
+   *
+   * Separate from `video` because screen content is a different problem: it is
+   * mostly still, so frames are wasted and sharpness is not. Left alone,
+   * LiveKit captures a shared screen at 1080p30 and sends it at up to 2.5 Mbps
+   * whatever the camera profile is - more than most uplinks carry. The send
+   * queue builds, the picture lags, and the presenter's microphone, which shares
+   * that uplink, starts to stutter. A ceiling per profile keeps the share inside
+   * what the profile promised to cost.
+   */
+  readonly screenShare: VideoPreset
   /** False makes this an audio-only client that never downloads video. */
   readonly receiveVideo: boolean
   /**
@@ -77,6 +89,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     receiveVideo: false,
     degradationPreference: 'balanced',
     approximateSendKbps: 12,
+    screenShare: ScreenSharePresets.h360fps3,
   },
   low: {
     label: 'Low',
@@ -87,6 +100,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     receiveVideo: true,
     degradationPreference: 'balanced',
     approximateSendKbps: 184,
+    screenShare: new VideoPreset(1280, 720, 400_000, 5, 'medium'),
   },
   balanced: {
     label: 'Balanced',
@@ -97,6 +111,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     receiveVideo: true,
     degradationPreference: 'balanced',
     approximateSendKbps: 474,
+    screenShare: ScreenSharePresets.h720fps5,
   },
   high: {
     label: 'High',
@@ -107,6 +122,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     receiveVideo: true,
     degradationPreference: 'balanced',
     approximateSendKbps: 1748,
+    screenShare: ScreenSharePresets.h720fps15,
   },
   hd: {
     label: 'HD',
@@ -117,6 +133,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     receiveVideo: true,
     degradationPreference: 'balanced',
     approximateSendKbps: 3096,
+    screenShare: ScreenSharePresets.h1080fps15,
   },
   auto: {
     label: 'Automatic',
@@ -127,6 +144,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     receiveVideo: true,
     degradationPreference: 'balanced',
     approximateSendKbps: 1724,
+    screenShare: ScreenSharePresets.h720fps15,
   },
 }
 

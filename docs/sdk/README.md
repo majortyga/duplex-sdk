@@ -262,13 +262,13 @@ should be confirmed with a media test.
 
 ## Controls
 
-| Method               | Notes                                                                                                                                                             |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `setCamera(on)`      | Publishing video steps this person to the ₦0.30 rate                                                                                                              |
-| `setMicrophone(on)`  | Mute and unmute                                                                                                                                                   |
-| `setScreenShare(on)` | Browser only. Resolves to whether you are now sharing; closing the picker is not an error. Needs a click or tap, and a token with `screen_share` on (the default) |
-| `flipCamera()`       | Front ↔ back. A no-op while the camera is off, except that the next `setCamera(true)` uses it                                                                     |
-| `leave()`            | Stops the meter for them. Safe to call more than once                                                                                                             |
+| Method               | Notes                                                                                                                                                                                                                                                      |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setCamera(on)`      | Publishing video steps this person to the ₦0.30 rate                                                                                                                                                                                                       |
+| `setMicrophone(on)`  | Mute and unmute                                                                                                                                                                                                                                            |
+| `setScreenShare(on)` | Browser only. Resolves to whether you are now sharing; closing the picker is not an error. Needs a click or tap, and a token with `screen_share` on (the default). Captured and sent no higher than the call's [quality profile](#quality-profiles) allows |
+| `flipCamera()`       | Front ↔ back. A no-op while the camera is off, except that the next `setCamera(true)` uses it                                                                                                                                                              |
+| `leave()`            | Stops the meter for them. Safe to call more than once                                                                                                                                                                                                      |
 
 ```js
 await call.setMicrophone(false)
@@ -364,6 +364,30 @@ await call.setQuality('balanced') // mid-call; restarts the camera track
 ```
 
 `listQualityProfiles()` returns the whole table as data, for a settings screen.
+
+### Screen sharing
+
+A shared screen has its own ceiling per profile, because it is a different
+problem from a face: it is mostly still, so frames are wasted and sharpness is
+not. Left alone, a browser share would be captured at 1080p30 and sent at up to
+2.5 Mbps whatever the profile - more than many uplinks carry, so the picture
+lags and the microphone sharing that uplink stutters.
+
+| Profile       | Screen share     | Ceiling  |
+| ------------- | ---------------- | -------- |
+| `audio-saver` | 640×360 @3fps    | 200 kbps |
+| `low`         | 1280×720 @5fps   | 400 kbps |
+| `balanced`    | 1280×720 @5fps   | 800 kbps |
+| `high`        | 1280×720 @15fps  | 1.5 Mbps |
+| `hd`          | 1920×1080 @15fps | 2.5 Mbps |
+| `auto`        | 1280×720 @15fps  | 1.5 Mbps |
+
+Under pressure a share gives up frames before sharpness (`maintain-resolution`),
+so text stays readable and updates a little late rather than smearing. These are
+ceilings: the bandwidth estimator still lowers the real bitrate on a poor link,
+but the ceiling itself is fixed when the call joins and does not move mid-call.
+`low` uses a preset of our own (no LiveKit screen preset is that small); the
+others are LiveKit's `ScreenSharePresets`. The values are chosen, not measured.
 
 `auto` caps high on purpose. The point of it is to let the estimator choose, so
 a low ceiling would defeat it - it publishes the full simulcast ladder and lets

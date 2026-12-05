@@ -1,0 +1,10 @@
+{
+  "name": "duplex",
+  "version": "0.1.0",
+  "description": "Integrate Duplex voice and video calling: a guided integration skill and an MCP server with the docs, cost estimates and live project tools.",
+  "author": { "name": "Duplex" },
+  "homepage": "https://api.duplex.ng/docs/ai",
+  "repository": "https://github.com/majortyga/duplex-sdk",
+  "license": "MIT",
+  "keywords": ["calling", "webrtc", "voice", "video", "mcp"]
+}

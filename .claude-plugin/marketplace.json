@@ -1,0 +1,16 @@
+{
+  "name": "duplex",
+  "owner": { "name": "Duplex" },
+  "metadata": {
+    "description": "Tools for building voice and video calling into an app with the Duplex API."
+  },
+  "plugins": [
+    {
+      "name": "duplex",
+      "source": "./plugins/duplex",
+      "description": "Duplex integration skill plus an MCP server: search the docs, estimate costs, create rooms, mint join tokens and manage recordings from your assistant.",
+      "category": "development",
+      "tags": ["calling", "webrtc", "voice", "video", "mcp"]
+    }
+  ]
+}

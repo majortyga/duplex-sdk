@@ -1,0 +1,941 @@
+{
+  "pages": [
+    {
+      "id": "quickstart",
+      "title": "Quickstart",
+      "url": "/docs/quickstart",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "A working call takes three requests: your server creates a room, your server\nmints a token for each person, and your app joins with that token. Your API key\nnever leaves your server.\n\n:::note Before you start\nCreate a project and copy a **test key** (`sk_test_…`) from the console under\n**API keys**. Every account gets free credit each month - over 3,300 minutes of\naudio at the default rates - so you can follow this page without adding funds.\n:::\n\nSet two variables so the examples below run as written:\n\n```bash\nexport DUPLEX_API_URL=https://__API__\nexport DUPLEX_API_KEY=sk_test_…\n```"
+        },
+        {
+          "heading": "1. Install the server SDK",
+          "anchor": "1-install-the-server-sdk",
+          "text": "The REST API works from any language. On Node.js, the server SDK adds types,\nretries and webhook verification.\n\n:::tabs\n```bash npm\nnpm install @duplex-sdk/server\n```\n```bash pnpm\npnpm add @duplex-sdk/server\n```\n```bash yarn\nyarn add @duplex-sdk/server\n```\n:::\n\n```ts duplex.ts\nimport { Duplex } from '@duplex-sdk/server'\n\nconst apiKey = process.env.DUPLEX_API_KEY\nif (!apiKey) throw new Error('Set DUPLEX_API_KEY on your server.')\n\nexport const duplex = new Duplex({ apiKey, baseUrl: process.env.DUPLEX_API_URL })\n```"
+        },
+        {
+          "heading": "2. Create a room",
+          "anchor": "2-create-a-room",
+          "text": "A room is a named place people meet. Names are unique among **active** rooms in\na project, so use your own id for the conversation: a ride, an appointment, a\nsupport ticket.\n\n:::tabs\n```bash cURL\ncurl -X POST $DUPLEX_API_URL/v1/rooms \\\n  -H \"Authorization: Bearer $DUPLEX_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Idempotency-Key: $(uuidgen)\" \\\n  -d '{\"name\":\"ride-4821\",\"max_participants\":2}'\n```\n```ts Node.js\nconst room = await duplex.rooms.create(\n  { name: 'ride-4821', max_participants: 2 },\n  { idempotencyKey: crypto.randomUUID() },\n)\n```\n```js fetch\nconst response = await fetch(`${process.env.DUPLEX_API_URL}/v1/rooms`, {\n  method: 'POST',\n  headers: {\n    Authorization: `Bearer ${process.env.DUPLEX_API_KEY}`,\n    'Content-Type': 'application/json',\n    'Idempotency-Key': crypto.randomUUID(),\n  },\n  body: JSON.stringify({ name: 'ride-4821', max_participants: 2 }),\n})\nconst room = await response.json()\n```\n:::\n\n```json Response · 201\n{\n  \"id\": \"room_01KZ1HA30PESN9RYQBWA6S5YAG\",\n  \"object\": \"room\",\n  \"name\": \"ride-4821\",\n  \"status\": \"active\",\n  \"max_participants\": 2,\n  \"empty_timeout_s\": 60,\n  \"metadata\": {},\n  \"num_participants\": 0,\n  \"auto_record\": false,\n  \"auto_record_options\": null,\n  \"created_at\": \"2026-08-02T10:14:22.000Z\",\n  \"ended_at\": null\n}\n```\n\nThe `Idempotency-Key` makes the request safe to retry: sending it again returns\nthe same room rather than a second one. See [idempotency](/docs/conventions#idempotency)."
+        },
+        {
+          "heading": "3. Mint a token for each person",
+          "anchor": "3-mint-a-token-for-each-person",
+          "text": "A token lets one person into one room, and expires. Mint it on your server\nafter you have checked that the signed-in user may join, and return only\n`token` and `url` to the app.\n\n:::tabs\n```bash cURL\ncurl -X POST $DUPLEX_API_URL/v1/tokens \\\n  -H \"Authorization: Bearer $DUPLEX_API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"room_id\":\"room_01KZ1HA30PESN9RYQBWA6S5YAG\",\"identity\":\"driver-77\",\"name\":\"Tunde\",\"role\":\"publisher\"}'\n```\n```ts Node.js\nconst { token, url } = await duplex.tokens.create({\n  room_id: room.id,\n  identity: user.id, // your own user id: unique in the room\n  name: user.displayName, // shown to everyone else in the call\n  role: 'publisher',\n})\n```\n```js fetch\nconst response = await fetch(`${process.env.DUPLEX_API_URL}/v1/tokens`, {\n  method: 'POST',\n  headers: {\n    Authorization: `Bearer ${process.env.DUPLEX_API_KEY}`,\n    'Content-Type': 'application/json',\n  },\n  body: JSON.stringify({ room_id: room.id, identity: user.id, name: user.displayName, role: 'publisher' }),\n})\nconst { token, url } = await response.json()\n```\n:::\n\nA small endpoint in your own backend ties steps 2 and 3 together:\n\n```ts app/api/call-token/route.ts\nimport { duplex } from '@/lib/duplex'\nimport { requireUser } from '@/lib/auth'\n\nexport async function POST(request: Request) {\n  const user = await requireUser(request)\n  const { rideId } = await request.json()\n\n  // Your rule for who may join. Never skip it: a token is a key to the room.\n  const ride = await rides.findForUser(rideId, user.id)\n  if (!ride) return new Response('Not found', { status: 404 })\n\n  const room = await duplex.rooms.create(\n    { name: `ride-${ride.id}`, max_participants: 2 },\n    { idempotencyKey: `ride-${ride.id}` },\n  ).catch(async (error) => {\n    // Already created by the other person: look it up instead.\n    if (error.code !== 'room_name_conflict') throw error\n    const { data } = await duplex.rooms.list({ name: `ride-${ride.id}`, status: 'active' })\n    return data[0]\n  })\n\n  const { token, url } = await duplex.tokens.create({\n    room_id: room.id,\n    identity: user.id,\n    name: user.displayName,\n  })\n  return Response.json({ token, url })\n}\n```"
+        },
+        {
+          "heading": "4. Join the call",
+          "anchor": "4-join-the-call",
+          "text": "Pick the SDK for your app. They all take the same `token` and `url`.\n\n:::tabs\n```tsx React\nimport { CallProvider, CallGrid, CallAudio, CallControls } from '@duplex-sdk/react'\nimport '@duplex-sdk/react/styles.css'\n\nexport function Call({ token, url }: { token: string; url: string }) {\n  return (\n    <CallProvider token={token} url={url} camera microphone>\n      <CallGrid />\n      <CallAudio />\n      <CallControls />\n    </CallProvider>\n  )\n}\n```\n```js JavaScript\nimport { joinCall } from '@duplex-sdk/client'\n\nconst { token, url } = await fetch('/api/call-token', { method: 'POST' }).then((r) => r.json())\nconst call = await joinCall({ token, url, camera: true, microphone: true })\n\ncall.on('peers', (peers) => {\n  for (const peer of peers) {\n    const tile = tileFor(peer.identity)\n    peer.camera?.attach(tile.querySelector('video'))\n    if (!peer.isLocal) peer.microphone?.attach(tile.querySelector('audio'))\n  }\n})\n```\n```tsx React Native\nimport { DuplexVideoView, initializeDuplex, useCall } from '@duplex-sdk/react-native'\n\ninitializeDuplex({ audioSession: 'managed' })\n\nexport function CallScreen({ token, url }: { token: string; url: string }) {\n  const { participants, setMicrophone, leave } = useCall({ token, url, microphone: true, camera: true })\n  const remote = participants.find((person) => !person.isLocal)\n  return <DuplexVideoView track={remote?.camera ?? null} resizeMode=\"cover\" style={{ flex: 1 }} />\n}\n```\n:::\n\nInstall the one you use:\n\n:::tabs\n```bash React\nnpm install @duplex-sdk/react\n```\n```bash JavaScript\nnpm install @duplex-sdk/client\n```\n```bash React Native\nnpm install @duplex-sdk/react-native\n```\n:::\n\nTwo people with tokens for the same room are now on a call. When the last\nperson leaves, the room ends itself after `empty_timeout_s` (60 seconds by\ndefault), or you can end it with `DELETE /v1/rooms/{room_id}`.\n\n:::warn Keep the API key on your server\nAnyone holding the key can create rooms and spend your balance. The browser and\nthe mobile app only ever need the `token` and `url` your backend returns.\n:::"
+        },
+        {
+          "heading": "5. Hear about it afterwards",
+          "anchor": "5-hear-about-it-afterwards",
+          "text": "Add a [webhook endpoint](/docs/webhooks) to learn when rooms start and end,\npeople join and leave, and recordings land. Every delivery is signed:\n\n```ts\nimport { Webhooks } from '@duplex-sdk/server'\n\nconst webhooks = new Webhooks()\n\napp.post('/hooks/duplex', express.raw({ type: 'application/json' }), (req, res) => {\n  const event = webhooks.constructEvent(req.body, req.header('X-Signature'), process.env.DUPLEX_WEBHOOK_SECRET)\n  if (event.type === 'participant.left') {\n    // Metered and billed: record the minutes against your own customer.\n  }\n  res.sendStatus(204)\n})\n```"
+        },
+        {
+          "heading": "Next",
+          "anchor": "next",
+          "text": "- [Tokens and roles](/docs/tokens): viewers, expiry, and identities.\n- [Recordings](/docs/recordings): record a call to your own bucket.\n- [SDKs](/docs/sdks): every client and server library, with full examples.\n- [API reference](/docs/reference): every endpoint, with a console to try them.\n- [Going live](/docs/going-live): the checklist before real users arrive."
+        }
+      ]
+    },
+    {
+      "id": "conventions",
+      "title": "API conventions",
+      "url": "/docs/conventions",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "__BRAND__ adds audio and video calling to your app. The shape is always the same:\n**your backend creates a room and mints a token; your frontend joins with that\ntoken.** Your API key stays on your server, and the browser only ever holds a\ntoken that opens one room and expires.\n\n|                       |                                                                                 |\n| --------------------- | ------------------------------------------------------------------------------- |\n| Base path             | `/v1`                                                                           |\n| Authentication        | `Authorization: Bearer sk_live_…`                                               |\n| Request bodies        | `application/json`                                                              |\n| Error bodies          | `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) |\n| Machine-readable spec | `GET /openapi.json`                                                             |\n| Rendered reference    | `GET /docs`                                                                     |\n\nExamples below use `$DUPLEX_API` for your deployment's API URL - the hosted\nservice, or whatever host you run the API container on."
+        },
+        {
+          "heading": "Reference",
+          "anchor": "reference",
+          "text": "| Page                        | Covers                                                     |\n| --------------------------- | ---------------------------------------------------------- |\n| [Rooms](/docs/rooms)           | Creating rooms, listing them, participants, ending a call  |\n| [Tokens](/docs/tokens)         | Minting a join token for one person                        |\n| [Recordings](/docs/recordings) | Starting a recording, polling it, signed download links    |\n| [Storage](/docs/storage)       | Where recordings are written - platform bucket or your own |\n| [Usage](/docs/usage)           | Metered participant-minutes and what they cost             |\n| [Webhooks](/docs/webhooks)     | Endpoints, the six events, signature verification, retries |\n| [Errors](/docs/errors)         | Every error code, what causes it, and what to do           |\n\nClient libraries are documented separately: [`@duplex-sdk/client`](/docs/sdks/client)\nfor the call itself, and [`@duplex-sdk/react`](/docs/sdks/react) for React\ncomponents built on it."
+        },
+        {
+          "heading": "Authentication",
+          "anchor": "authentication",
+          "text": "Send your secret key as a bearer token:\n\n```bash\ncurl $DUPLEX_API/v1/rooms -H \"Authorization: Bearer sk_live_…\"\n```\n\nKeys are created in the console. A key is shown **once** - only a SHA-256 hash\nis stored, so a lost key cannot be recovered and has to be replaced.\n\nKeys carry their environment in the prefix: `sk_test_` for a test project,\n`sk_live_` for a live one. They are separate projects with separate rooms,\nrecordings and usage, so a test key can never touch live data.\n\nThe key identifies the project. Never ship it to a browser or a mobile app -\neverything a client needs is in the token your backend mints for it.\n\nEvery account gets 10 audio and 10 video participant-minutes free each day, so\nyou can build and test without funding a balance."
+        },
+        {
+          "heading": "Identifiers",
+          "anchor": "identifiers",
+          "text": "Ids are prefixed and sort chronologically, so you can tell what an id refers to\nfrom the id alone and order by it without a timestamp.\n\n| Prefix  | Object                            |\n| ------- | --------------------------------- |\n| `room_` | Room                              |\n| `ses_`  | Session - one occupancy of a room |\n| `rec_`  | Recording                         |\n| `whe_`  | Webhook endpoint                  |\n| `prj_`  | Project                           |\n| `req_`  | Request, for support              |\n\nA **room** is a named place; a **session** is one occupancy of it. Reusing a\nroom name after the room ends produces a new session, so key call analytics on\n`session_id` rather than on the room name."
+        },
+        {
+          "heading": "Idempotency",
+          "anchor": "idempotency",
+          "text": "Send an `Idempotency-Key` header on any POST:\n\n```bash\ncurl -X POST $DUPLEX_API/v1/rooms \\\n  -H \"Authorization: Bearer sk_live_…\" \\\n  -H \"Idempotency-Key: $(uuidgen)\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"ride-4821\"}'\n```\n\nReplaying the same key returns the original response for 24 hours rather than\ncreating a second resource. Replaying the same key with a _different_ body\nreturns `422 idempotency_key_reused` - that means the key was reused rather\nthan regenerated.\n\nGenerate one key per logical operation, not per process or per user."
+        },
+        {
+          "heading": "Pagination",
+          "anchor": "pagination",
+          "text": "List endpoints are cursor based.\n\n| Parameter        | Type          | Default | Notes                                    |\n| ---------------- | ------------- | ------- | ---------------------------------------- |\n| `limit`          | integer 1–100 | 25      | Items per page                           |\n| `starting_after` | string        | -       | The `next_cursor` from the previous page |\n\n```json\n{\n  \"object\": \"list\",\n  \"data\": [ … ],\n  \"has_more\": true,\n  \"next_cursor\": \"room_01KZ1HA30PESN9RYQBWA6S5YAG\"\n}\n```\n\nBecause ids sort chronologically, pages do not drift while you read them: a\nresource created mid-pagination appears on a later page rather than shifting\nrows you have already seen.\n\n```bash\n# page through every active room\ncursor=\nwhile :; do\n  page=$(curl -s \"$DUPLEX_API/v1/rooms?status=active&limit=100${cursor:+&starting_after=$cursor}\" \\\n    -H \"Authorization: Bearer sk_live_…\")\n  echo \"$page\" | jq -r '.data[].name'\n  [ \"$(echo \"$page\" | jq -r .has_more)\" = true ] || break\n  cursor=$(echo \"$page\" | jq -r .next_cursor)\ndone\n```"
+        },
+        {
+          "heading": "Rate limits",
+          "anchor": "rate-limits",
+          "text": "Per key, sliding window. Every response carries the current state:\n\n| Header                  | Meaning                         |\n| ----------------------- | ------------------------------- |\n| `X-RateLimit-Limit`     | Requests allowed in the window  |\n| `X-RateLimit-Remaining` | Requests left                   |\n| `X-RateLimit-Reset`     | Seconds until the window resets |\n\nExceeding it returns `429 rate_limit_exceeded` with `Retry-After`. Back off for\nthat long rather than retrying immediately.\n\n`POST /v1/tokens` carries a second, tighter budget of its own, because minting\nis the highest-risk surface on the API."
+        },
+        {
+          "heading": "Strict request bodies",
+          "anchor": "strict-request-bodies",
+          "text": "Every request body is validated strictly: an unknown field is rejected with\n`422 validation_failed` rather than silently ignored. A typo in a field name\nthat is quietly dropped is a bug you find in production, so the API refuses it\nat the door.\n\nThe `errors` array in the problem document names each offending field:\n\n```json\n{\n  \"type\": \"https://…/errors/validation_failed\",\n  \"title\": \"Validation failed\",\n  \"status\": 422,\n  \"detail\": \"The request body is invalid.\",\n  \"code\": \"validation_failed\",\n  \"request_id\": \"req_01KZ1HA30PESN9RYQBWA6S5YAG\",\n  \"errors\": [{ \"path\": \"max_participants\", \"message\": \"Number must be less than or equal to 16\" }]\n}\n```"
+        },
+        {
+          "heading": "Versioning",
+          "anchor": "versioning",
+          "text": "The major version is in the path. Within `/v1` the API only ever gains fields -\na released field is never removed or repurposed. Ignore fields you do not\nrecognise, and adding one will never break you."
+        }
+      ]
+    },
+    {
+      "id": "rooms",
+      "title": "Rooms",
+      "url": "/docs/rooms",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "A room is where a call happens. Your backend creates one, mints a\n[token](/docs/tokens) per person, and your frontend joins.\n\n| Method   | Path                                          |                                                    |\n| -------- | --------------------------------------------- | -------------------------------------------------- |\n| `POST`   | `/v1/rooms`                                   | [Create a room](#create-a-room)                    |\n| `GET`    | `/v1/rooms`                                   | [List rooms](#list-rooms)                          |\n| `GET`    | `/v1/rooms/{room_id}`                         | [Retrieve a room](#retrieve-a-room)                |\n| `DELETE` | `/v1/rooms/{room_id}`                         | [End a room](#end-a-room)                          |\n| `GET`    | `/v1/rooms/{room_id}/participants`            | [List participants](#list-participants)            |\n| `DELETE` | `/v1/rooms/{room_id}/participants/{identity}` | [Remove a participant](#remove-a-participant)      |\n| `POST`   | `/v1/rooms/{room_id}/recordings`              | [Start recording](/docs/recordings#start-a-recording) |"
+        },
+        {
+          "heading": "The room object",
+          "anchor": "the-room-object",
+          "text": "```json\n{\n  \"id\": \"room_01KZ1HA30PESN9RYQBWA6S5YAG\",\n  \"object\": \"room\",\n  \"name\": \"ride-4821\",\n  \"status\": \"active\",\n  \"max_participants\": 2,\n  \"empty_timeout_s\": 60,\n  \"metadata\": { \"trip_id\": \"4821\" },\n  \"num_participants\": 0,\n  \"auto_record\": false,\n  \"auto_record_options\": null,\n  \"created_at\": \"2026-08-02T10:14:02.000Z\",\n  \"ended_at\": null\n}\n```\n\n| Field                 | Type                | Notes                                       |\n| --------------------- | ------------------- | ------------------------------------------- |\n| `id`                  | string              | `room_…`                                    |\n| `object`              | `\"room\"`            |                                             |\n| `name`                | string              | The name you chose                          |\n| `status`              | `active` \\| `ended` |                                             |\n| `max_participants`    | integer             | 1–16                                        |\n| `empty_timeout_s`     | integer             | Seconds the room survives with nobody in it |\n| `metadata`            | object              | Whatever you stored                         |\n| `num_participants`    | integer             | Connected right now                         |\n| `auto_record`         | boolean             | Whether the room is armed to record         |\n| `auto_record_options` | object \\| null      | The audio options an armed room will use    |\n| `created_at`          | ISO 8601            |                                             |\n| `ended_at`            | ISO 8601 \\| null    | Null while `status` is `active`             |"
+        },
+        {
+          "heading": "Create a room",
+          "anchor": "create-a-room",
+          "text": "`POST /v1/rooms` → `201`\n\n| Field              | Type    | Default      | Notes                                                                                                                |\n| ------------------ | ------- | ------------ | -------------------------------------------------------------------------------------------------------------------- |\n| `name`             | string  | **required** | 1–128 chars. Must start with a letter or digit, then letters, digits and `. _ ~ -`                                   |\n| `max_participants` | integer | `16`         | 1–16 publishers                                                                                                      |\n| `empty_timeout_s`  | integer | `60`         | 0–86400. How long an empty room survives before it ends itself                                                       |\n| `metadata`         | object  | `{}`         | Must serialise to 4096 bytes or fewer                                                                                |\n| `record`           | boolean | `false`      | Arm the room to record automatically                                                                                 |\n| `recording`        | object  | -            | Audio options for that recording. See [recordings](/docs/recordings#recording-options). Ignored unless `record` is true |\n\n```bash\ncurl -X POST $DUPLEX_API/v1/rooms \\\n  -H \"Authorization: Bearer sk_live_…\" \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Idempotency-Key: $(uuidgen)\" \\\n  -d '{\n    \"name\": \"ride-4821\",\n    \"max_participants\": 2,\n    \"metadata\": { \"trip_id\": \"4821\" }\n  }'\n```\n\n`max_participants` counts people who can **publish**. Receive-only viewers\n(role `subscriber`) do not count against it, so a 2-publisher room can still\nhave an audience.\n\nRoom names must be unique among _active_ rooms. Creating a room with the name of\none that has already ended is fine and starts a new session.\n\n**Errors:** `room_name_conflict` (409) when a room with that name is still\nactive, `validation_failed` (422), `insufficient_balance` (402)."
+        },
+        {
+          "heading": "Recording from the start",
+          "anchor": "recording-from-the-start",
+          "text": "```bash\ncurl -X POST $DUPLEX_API/v1/rooms \\\n  -H \"Authorization: Bearer sk_live_…\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"name\": \"consult-2291\",\n    \"max_participants\": 2,\n    \"record\": true,\n    \"recording\": { \"format\": \"m4a\", \"quality\": \"standard\" }\n  }'\n```\n\n`record: true` **arms** the room rather than starting a recording immediately. A\nrecorder cannot join an empty room, so recording begins the moment the first\nparticipant publishes a track and stops when the room ends."
+        },
+        {
+          "heading": "List rooms",
+          "anchor": "list-rooms",
+          "text": "`GET /v1/rooms` → `200`\n\n| Parameter        | Type                | Default | Notes                                                 |\n| ---------------- | ------------------- | ------- | ----------------------------------------------------- |\n| `limit`          | integer 1–100       | 25      |                                                       |\n| `starting_after` | string              | -       | Cursor from the previous page                         |\n| `status`         | `active` \\| `ended` | -       |                                                       |\n| `name`           | string              | -       | Exact match - resolve your own name back to a room id |\n\n```bash\ncurl \"$DUPLEX_API/v1/rooms?status=active&limit=50\" \\\n  -H \"Authorization: Bearer sk_live_…\"\n```\n\nLooking a room up by the name you gave it:\n\n```bash\ncurl \"$DUPLEX_API/v1/rooms?name=ride-4821&status=active\" \\\n  -H \"Authorization: Bearer sk_live_…\"\n```"
+        },
+        {
+          "heading": "Retrieve a room",
+          "anchor": "retrieve-a-room",
+          "text": "`GET /v1/rooms/{room_id}` → `200`\n\nReturns the room object, with `num_participants` as of this request.\n\n**Errors:** `room_not_found` (404)."
+        },
+        {
+          "heading": "End a room",
+          "anchor": "end-a-room",
+          "text": "`DELETE /v1/rooms/{room_id}` → `200`\n\n```json\n{ \"id\": \"room_01KZ1HA30PESN9RYQBWA6S5YAG\", \"object\": \"room\", \"deleted\": true }\n```\n\nEveryone is disconnected, any recording in progress is finalised, and every open\nparticipation is closed and metered. A `room.ended` webhook follows.\n\nEnding a room is how you stop billing for a call deliberately. A room left alone\nends itself once it has been empty for `empty_timeout_s`.\n\n**Errors:** `room_not_found` (404), `room_ended` (409) if it has already ended."
+        },
+        {
+          "heading": "List participants",
+          "anchor": "list-participants",
+          "text": "`GET /v1/rooms/{room_id}/participants` → `200`\n\n```json\n{\n  \"object\": \"list\",\n  \"data\": [\n    {\n      \"object\": \"participant\",\n      \"identity\": \"driver-77\",\n      \"name\": \"Musa\",\n      \"joined_at\": \"2026-08-02T10:15:00.000Z\",\n      \"published_audio\": true,\n      \"published_video\": false\n    }\n  ],\n  \"has_more\": false,\n  \"next_cursor\": null\n}\n```\n\n| Field             | Type           | Notes                                    |\n| ----------------- | -------------- | ---------------------------------------- |\n| `identity`        | string         | The identity you minted their token with |\n| `name`            | string \\| null | Display name, if you set one             |\n| `joined_at`       | ISO 8601       |                                          |\n| `published_audio` | boolean        | Sending audio right now                  |\n| `published_video` | boolean        | Sending video right now                  |\n\n`published_video` is what they are doing _now_. Billing uses whether they\npublished video at any point in the session, so someone who turned a camera on\nand off again is still billed the video rate for that session."
+        },
+        {
+          "heading": "Remove a participant",
+          "anchor": "remove-a-participant",
+          "text": "`DELETE /v1/rooms/{room_id}/participants/{identity}` → `200`\n\nDisconnects one person and meters their participation. They can rejoin with a\nfresh token unless you also stop minting tokens for them - this ends the\nconnection, it does not ban the identity.\n\n**Errors:** `room_not_found` (404), `participant_not_found` (404) when nobody\nwith that identity is connected."
+        }
+      ]
+    },
+    {
+      "id": "tokens",
+      "title": "Tokens and roles",
+      "url": "/docs/tokens",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "A token lets one person join one room. Your backend mints it; your frontend\nuses it. This is the only credential that should ever reach a client.\n\n| Method | Path         |                               |\n| ------ | ------------ | ----------------------------- |\n| `POST` | `/v1/tokens` | [Mint a token](#mint-a-token) |"
+        },
+        {
+          "heading": "Mint a token",
+          "anchor": "mint-a-token",
+          "text": "`POST /v1/tokens` → `201`\n\n| Field          | Type                                       | Default      | Notes                                                                                         |\n| -------------- | ------------------------------------------ | ------------ | --------------------------------------------------------------------------------------------- |\n| `room_id`      | string                                     | **required** | The room this token opens                                                                     |\n| `identity`     | string                                     | **required** | 1–128 chars, no whitespace. Your stable id for this person                                    |\n| `name`         | string                                     | -            | 1–128 chars. Display name shown to other participants                                         |\n| `role`         | `subscriber` \\| `publisher` \\| `moderator` | `publisher`  | What they may do                                                                              |\n| `screen_share` | boolean                                    | `true`       | Whether this person may share their screen. `false` limits the token to camera and microphone |\n| `ttl_seconds`  | integer                                    | `600`        | 30–3600                                                                                       |\n\n```bash\ncurl -X POST $DUPLEX_API/v1/tokens \\\n  -H \"Authorization: Bearer sk_live_…\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"room_id\": \"room_01KZ1HA30PESN9RYQBWA6S5YAG\",\n    \"identity\": \"driver-77\",\n    \"name\": \"Musa\",\n    \"role\": \"publisher\"\n  }'\n```\n\n```json\n{\n  \"object\": \"token\",\n  \"token\": \"eyJhbGciOiJIUzI1NiJ9…\",\n  \"url\": \"wss://__MEDIA__\",\n  \"room_id\": \"room_01KZ1HA30PESN9RYQBWA6S5YAG\",\n  \"identity\": \"driver-77\",\n  \"role\": \"publisher\",\n  \"screen_share\": true,\n  \"expires_at\": \"2026-08-02T10:24:22.000Z\"\n}\n```\n\nReturn `token` and `url` to your frontend - both are needed, and both are safe\nto send. Never return the API key.\n\n**Errors:** `room_not_found` (404), `room_ended` (409), `identity_in_use` (409),\n`token_ttl_too_long` (422) above 3600, `validation_failed` (422)."
+        },
+        {
+          "heading": "Roles",
+          "anchor": "roles",
+          "text": "Permissions are derived server-side from the role. A token carries exactly the\ngrants its role implies and nothing a caller can widen.\n\n| Role         | Can publish | Can subscribe | Can remove others |\n| ------------ | ----------- | ------------- | ----------------- |\n| `subscriber` | no          | yes           | no                |\n| `publisher`  | yes         | yes           | no                |\n| `moderator`  | yes         | yes           | yes               |"
+        },
+        {
+          "heading": "Screen sharing",
+          "anchor": "screen-sharing",
+          "text": "A `publisher` or `moderator` token can share a screen unless you say otherwise.\nPass `\"screen_share\": false` when minting to restrict a person to camera and\nmicrophone - for example a customer in a support call who should not be able to\npresent. The restriction is signed into the token, so the client cannot remove\nit, and the response echoes the effective value as `screen_share`. A shared\nscreen is billed as video. `subscriber` tokens never publish, so `screen_share`\nis always `false` for them.\n\nUse `subscriber` for an audience. Receive-only participants do not count against\nthe room's `max_participants`, so a two-publisher room can be watched by any\nnumber of people."
+        },
+        {
+          "heading": "Identity",
+          "anchor": "identity",
+          "text": "`identity` is how a person is named everywhere else: in\n[`participant.joined`](/docs/webhooks#participantjoined) and\n[`participant.left`](/docs/webhooks#participantleft) webhooks, in the participants\nlist, and as `peer.identity` in the [SDK](/docs/sdks/client). Use your own stable\nuser id rather than a display name, so events can be joined back to your records.\n\nAn identity can be connected to a room only once. Minting a second token for an\nidentity already in the room returns `409 identity_in_use`. If you need the same\nhuman in a call twice - a second device, say - give each connection a distinct\nidentity such as `usr_412:phone` and `usr_412:laptop`."
+        },
+        {
+          "heading": "Expiry",
+          "anchor": "expiry",
+          "text": "`ttl_seconds` bounds how long the token can be used **to join**, not how long\nthe call lasts. Once connected, a participant stays connected until they leave,\nyou remove them, or the room ends - an expired token does not drop anyone.\n\nTen minutes is the default because it is long enough to cover a slow page load\nand short enough that a leaked token is worthless by the time anyone finds it.\n\nMint tokens per join attempt, from a route of your own that checks the person is\nallowed in that room:\n\n```js\n// your backend - e.g. POST /api/call-token\napp.post('/api/call-token', requireSignIn, async (req, res) => {\n  const ride = await rides.get(req.body.rideId)\n  if (ride.driverId !== req.user.id && ride.riderId !== req.user.id) {\n    return res.status(403).json({ error: 'not your ride' })\n  }\n\n  const response = await fetch(`${process.env.DUPLEX_API}/v1/tokens`, {\n    method: 'POST',\n    headers: {\n      Authorization: `Bearer ${process.env.DUPLEX_API_KEY}`,\n      'Content-Type': 'application/json',\n    },\n    body: JSON.stringify({\n      room_id: ride.roomId,\n      identity: req.user.id,\n      name: req.user.displayName,\n      role: 'publisher',\n    }),\n  })\n\n  const { token, url } = await response.json()\n  res.json({ token, url }) // never the API key\n})\n```\n\nThen on the client:\n\n```js\nimport { joinCall } from '@duplex-sdk/client'\n\nconst { token, url } = await fetch('/api/call-token', {\n  method: 'POST',\n  body: JSON.stringify({ rideId }),\n}).then((r) => r.json())\n\nconst call = await joinCall({ token, url, camera: true })\n```\n\nIf `joinCall` throws `token_rejected`, the token expired or was for another\nroom. Mint a new one and retry - see [SDK errors](/docs/sdks/client#errors)."
+        }
+      ]
+    },
+    {
+      "id": "webhooks",
+      "title": "Webhooks",
+      "url": "/docs/webhooks",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "__BRAND__ posts an event to your endpoint when something happens on a call. This\nis how you learn that a recording is ready, or that someone's minutes have been\nmetered, without polling.\n\n| Method   | Path                                                        |                                               |\n| -------- | ----------------------------------------------------------- | --------------------------------------------- |\n| `POST`   | `/v1/webhook_endpoints`                                     | [Create an endpoint](#create-an-endpoint)     |\n| `GET`    | `/v1/webhook_endpoints`                                     | [List endpoints](#list-endpoints)             |\n| `GET`    | `/v1/webhook_endpoints/{id}`                                | [Retrieve an endpoint](#retrieve-an-endpoint) |\n| `PATCH`  | `/v1/webhook_endpoints/{id}`                                | [Update an endpoint](#update-an-endpoint)     |\n| `DELETE` | `/v1/webhook_endpoints/{id}`                                | [Delete an endpoint](#delete-an-endpoint)     |\n| `GET`    | `/v1/webhook_endpoints/{id}/deliveries`                     | [List deliveries](#list-deliveries)           |\n| `POST`   | `/v1/webhook_endpoints/{id}/deliveries/{delivery_id}/retry` | [Retry a delivery](#retry-a-delivery)         |"
+        },
+        {
+          "heading": "Events",
+          "anchor": "events",
+          "text": "| Event                                        | Fires when                                           |\n| -------------------------------------------- | ---------------------------------------------------- |\n| [`room.started`](#roomstarted)               | The first participant connects                       |\n| [`room.ended`](#roomended)                   | The room closes, by your request or by timeout       |\n| [`participant.joined`](#participantjoined)   | Someone connects with a token you minted             |\n| [`participant.left`](#participantleft)       | Someone disconnects - their minutes are metered here |\n| [`recording.completed`](#recordingcompleted) | The file finished uploading and can be downloaded    |\n| [`recording.failed`](#recordingfailed)       | The recording produced no usable file                |"
+        },
+        {
+          "heading": "The envelope",
+          "anchor": "the-envelope",
+          "text": "Every event has the same shape and differs only in `data`:\n\n```json\n{\n  \"id\": \"evt_01KZ1HA30PESN9RYQBWA6S5YAG\",\n  \"object\": \"event\",\n  \"type\": \"room.started\",\n  \"created_at\": \"2026-08-02T10:14:22.000Z\",\n  \"data\": {\n    \"room_id\": \"room_01KZ1HA30PESN9RYQBWA6S5YAG\",\n    \"session_id\": \"ses_01KZ1HA3F5ETRVSYGWJ5PZY1QN\",\n    \"room_name\": \"ride-4821\"\n  }\n}\n```\n\n| Field        | Notes                                                                 |\n| ------------ | --------------------------------------------------------------------- |\n| `id`         | Unique per event. Delivery is at least once - **deduplicate on this** |\n| `type`       | One of the six above                                                  |\n| `created_at` | When the event happened, not when it was sent                         |\n\nEvery `data` carries these three:\n\n| Field        | Notes                                                                                            |\n| ------------ | ------------------------------------------------------------------------------------------------ |\n| `room_id`    | The room this happened in                                                                        |\n| `session_id` | The occupancy of that room. A reused room name gets a new session, so key call analytics on this |\n| `room_name`  | The name you gave the room, or null                                                              |"
+        },
+        {
+          "heading": "room.started",
+          "anchor": "roomstarted",
+          "text": "The first participant connected. **Not** fired when you create the room - an\nempty room has not started.\n\n`data`: the common fields."
+        },
+        {
+          "heading": "room.ended",
+          "anchor": "roomended",
+          "text": "The room closed, either because you ended it or because it sat empty past\n`empty_timeout_s`. Any participation still open is closed and billed here.\n\n`data`: the common fields."
+        },
+        {
+          "heading": "participant.joined",
+          "anchor": "participantjoined",
+          "text": "Someone connected with a token you minted. Billing for them starts here.\n\n| Field       | Notes                                            |\n| ----------- | ------------------------------------------------ |\n| `identity`  | The identity you passed when minting their token |\n| `name`      | Display name, if you set one                     |\n| `joined_at` | When they joined                                 |"
+        },
+        {
+          "heading": "participant.left",
+          "anchor": "participantleft",
+          "text": "Someone disconnected. **Their participant-minutes are metered at this point** -\nat the video rate if they published video at any time during the session,\notherwise at the audio rate.\n\n| Field       | Notes                                         |\n| ----------- | --------------------------------------------- |\n| `identity`  |                                               |\n| `name`      |                                               |\n| `joined_at` | When they joined - present on left events too |"
+        },
+        {
+          "heading": "recording.completed",
+          "anchor": "recordingcompleted",
+          "text": "The file finished uploading and is ready to download. **This is the only signal\nthat the object actually exists** - a recording that has stopped is not\nnecessarily a recording that landed.\n\n| Field         | Notes                                          |\n| ------------- | ---------------------------------------------- |\n| `egress_id`   | Our identifier for the recording job           |\n| `duration_s`  | Recorded length in seconds, or null            |\n| `size_bytes`  | A **string** - it can exceed a safe JS integer |\n| `storage_key` | Object key in your bucket                      |\n\n```json\n{\n  \"id\": \"evt_01KZ1HE73TJWR3V2UF0EAW9CEM\",\n  \"object\": \"event\",\n  \"type\": \"recording.completed\",\n  \"created_at\": \"2026-08-02T10:41:10.000Z\",\n  \"data\": {\n    \"room_id\": \"room_01KZ1HA30PESN9RYQBWA6S5YAG\",\n    \"session_id\": \"ses_01KZ1HA3F5ETRVSYGWJ5PZY1QN\",\n    \"room_name\": \"ride-4821\",\n    \"egress_id\": \"EG_sF2tJQJ85Ekq\",\n    \"duration_s\": 166,\n    \"size_bytes\": \"57665088\",\n    \"storage_key\": \"recordings/prj_01KZ…/room_01KZ…/rec_01KZ….m4a\"\n  }\n}\n```\n\nFetch a signed URL with\n[`GET /v1/recordings/{id}/download`](/docs/recordings#get-a-download-link) rather\nthan constructing one from `storage_key`."
+        },
+        {
+          "heading": "recording.failed",
+          "anchor": "recordingfailed",
+          "text": "The recording did not produce a usable file. The commonest cause is a room where\nnobody ever published - there is nothing to record, so the job aborts.\n`duration_s` and `size_bytes` may be present, but the object is not usable and\n`storage_key` is null. You are not charged.\n\nSame fields as `recording.completed`."
+        },
+        {
+          "heading": "Verifying a delivery",
+          "anchor": "verifying-a-delivery",
+          "text": "Each delivery carries a signature over `<timestamp>.<raw body>`:\n\n```\nX-Signature: t=1785000000,v1=8f14e45fceea167a5a36dedd4bea2543…\n```\n\n**Verify it before trusting the payload.** The timestamp is inside the signed\nmaterial, so a captured delivery cannot be replayed with a fresh clock - reject\nanything more than five minutes old.\n\n```js\nimport { createHmac, timingSafeEqual } from 'node:crypto'\n\nfunction verify(secret, header, rawBody, toleranceSeconds = 300) {\n  const parts = Object.fromEntries(\n    header.split(',').map((p) => [p.slice(0, p.indexOf('=')), p.slice(p.indexOf('=') + 1)]),\n  )\n\n  const timestamp = Number(parts.t)\n  if (!Number.isFinite(timestamp)) return false\n  if (Math.abs(Math.floor(Date.now() / 1000) - timestamp) > toleranceSeconds) return false\n\n  const expected = createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex')\n  const a = Buffer.from(parts.v1 ?? '', 'utf8')\n  const b = Buffer.from(expected, 'utf8')\n  return a.length === b.length && timingSafeEqual(a, b)\n}\n```\n\nUse the **raw** request body, not a re-serialised object. `JSON.parse` followed\nby `JSON.stringify` changes key order and whitespace, and the signature will not\nmatch.\n\nIn Express that means reaching for the raw body on this route specifically:\n\n```js\napp.post('/webhooks/duplex', express.raw({ type: 'application/json' }), (req, res) => {\n  const raw = req.body.toString('utf8')\n\n  if (!verify(process.env.DUPLEX_WEBHOOK_SECRET, req.get('X-Signature') ?? '', raw)) {\n    return res.sendStatus(400)\n  }\n\n  const event = JSON.parse(raw)\n\n  // Acknowledge first, work afterwards: a slow handler becomes a retry.\n  res.sendStatus(200)\n  void handle(event)\n})\n```\n\nIf you use `@duplex/core`, `verifyWebhookSignature` is the exact function the\nserver signs with:\n\n```js\nimport { verifyWebhookSignature } from '@duplex/core'\n\nconst ok = verifyWebhookSignature({\n  secret: process.env.DUPLEX_WEBHOOK_SECRET,\n  header: req.get('X-Signature'),\n  body: raw,\n})\n```"
+        },
+        {
+          "heading": "Delivery, retries and dead-lettering",
+          "anchor": "delivery-retries-and-dead-lettering",
+          "text": "Delivery is **at least once**. Acknowledge with any 2xx and deduplicate on the\nevent `id`.\n\nA non-2xx response is retried after **10s, 1m, 5m, 30m, 2h and 6h** - seven\nattempts in all - then dead-lettered. Dead-lettered deliveries stay in the\ndelivery log and can be [retried by hand](#retry-a-delivery).\n\nAn endpoint that fails continuously for 24 hours is disabled automatically and\nits status becomes `disabled_by_system`. Re-enable it by\n[updating it](#update-an-endpoint) with `status: \"enabled\"`.\n\nEvents are not ordered. `participant.left` can arrive before the\n`participant.joined` it pairs with, so treat each event as a fact with a\ntimestamp rather than as a step in a sequence."
+        },
+        {
+          "heading": "Create an endpoint",
+          "anchor": "create-an-endpoint",
+          "text": "`POST /v1/webhook_endpoints` → `201`\n\n| Field            | Type   | Notes                                         |\n| ---------------- | ------ | --------------------------------------------- |\n| `url`            | string | **required**. http or https, up to 2048 chars |\n| `enabled_events` | array  | **required**, at least one event type         |\n| `description`    | string | Up to 255 chars                               |\n\n```bash\ncurl -X POST $DUPLEX_API/v1/webhook_endpoints \\\n  -H \"Authorization: Bearer sk_live_…\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"url\": \"https://acme.example/webhooks/duplex\",\n    \"enabled_events\": [\"recording.completed\", \"recording.failed\", \"participant.left\"],\n    \"description\": \"Billing and recording pipeline\"\n  }'\n```\n\n```json\n{\n  \"id\": \"whe_01KZ1HA30PESN9RYQBWA6S5YAG\",\n  \"object\": \"webhook_endpoint\",\n  \"url\": \"https://acme.example/webhooks/duplex\",\n  \"enabled_events\": [\"recording.completed\", \"recording.failed\", \"participant.left\"],\n  \"status\": \"enabled\",\n  \"description\": \"Billing and recording pipeline\",\n  \"secret\": \"whsec_…\",\n  \"created_at\": \"2026-08-02T09:00:00.000Z\"\n}\n```\n\n`secret` is returned **only here** and is never retrievable afterwards. Store it\nbefore you discard the response; if you lose it, delete the endpoint and create\nanother."
+        },
+        {
+          "heading": "List endpoints",
+          "anchor": "list-endpoints",
+          "text": "`GET /v1/webhook_endpoints` → `200`. Standard [pagination](/docs/conventions#pagination).\n`secret` is absent from every endpoint in the list."
+        },
+        {
+          "heading": "Retrieve an endpoint",
+          "anchor": "retrieve-an-endpoint",
+          "text": "`GET /v1/webhook_endpoints/{webhook_endpoint_id}` → `200`\n\n**Errors:** `webhook_endpoint_not_found` (404)."
+        },
+        {
+          "heading": "Update an endpoint",
+          "anchor": "update-an-endpoint",
+          "text": "`PATCH /v1/webhook_endpoints/{webhook_endpoint_id}` → `200`\n\nAt least one field is required.\n\n| Field            | Type                            | Notes                                           |\n| ---------------- | ------------------------------- | ----------------------------------------------- |\n| `url`            | string                          |                                                 |\n| `enabled_events` | array                           | At least one event type                         |\n| `description`    | string \\| null                  | `null` clears it                                |\n| `status`         | `enabled` \\| `disabled_by_user` | Pause an endpoint, or re-enable one we disabled |\n\n```bash\ncurl -X PATCH $DUPLEX_API/v1/webhook_endpoints/whe_01KZ… \\\n  -H \"Authorization: Bearer sk_live_…\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"status\":\"enabled\"}'\n```\n\n`disabled_by_system` is set by us, not by you - you cannot assign it, you can\nonly recover from it by setting `enabled`."
+        },
+        {
+          "heading": "Delete an endpoint",
+          "anchor": "delete-an-endpoint",
+          "text": "`DELETE /v1/webhook_endpoints/{webhook_endpoint_id}` → `200`\n\n```json\n{ \"id\": \"whe_01KZ…\", \"object\": \"webhook_endpoint\", \"deleted\": true }\n```"
+        },
+        {
+          "heading": "List deliveries",
+          "anchor": "list-deliveries",
+          "text": "`GET /v1/webhook_endpoints/{webhook_endpoint_id}/deliveries` → `200`\n\n| Parameter        | Type                                                 | Default |\n| ---------------- | ---------------------------------------------------- | ------- |\n| `limit`          | integer 1–100                                        | 25      |\n| `starting_after` | string                                               | -       |\n| `status`         | `pending` \\| `delivering` \\| `succeeded` \\| `failed` | -       |\n\n```json\n{\n  \"id\": \"whd_01KZ…\",\n  \"object\": \"webhook_delivery\",\n  \"endpoint_id\": \"whe_01KZ…\",\n  \"event_type\": \"recording.completed\",\n  \"status\": \"failed\",\n  \"attempt_count\": 3,\n  \"response_status\": 500,\n  \"error_message\": \"Internal Server Error\",\n  \"next_retry_at\": \"2026-08-02T11:11:10.000Z\",\n  \"delivered_at\": null,\n  \"created_at\": \"2026-08-02T10:41:10.000Z\"\n}\n```\n\n`next_retry_at` is null once the delivery has succeeded or been dead-lettered."
+        },
+        {
+          "heading": "Retry a delivery",
+          "anchor": "retry-a-delivery",
+          "text": "`POST /v1/webhook_endpoints/{webhook_endpoint_id}/deliveries/{delivery_id}/retry`\n→ `202`\n\nRe-queues a delivery immediately, including a dead-lettered one. Returns the\ndelivery object with its status reset to `pending`.\n\n**Errors:** `webhook_endpoint_not_found` (404),\n`webhook_delivery_not_found` (404)."
+        }
+      ]
+    },
+    {
+      "id": "recordings",
+      "title": "Recordings",
+      "url": "/docs/recordings",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "Recording is **audio-only**: the whole room, mixed into one file. Where that\nfile is written is a project setting - see [Storage](/docs/storage).\n\n| Method   | Path                                     |                                               |\n| -------- | ---------------------------------------- | --------------------------------------------- |\n| `POST`   | `/v1/rooms/{room_id}/recordings`         | [Start a recording](#start-a-recording)       |\n| `GET`    | `/v1/recordings`                         | [List recordings](#list-recordings)           |\n| `GET`    | `/v1/recordings/{recording_id}`          | [Retrieve a recording](#retrieve-a-recording) |\n| `GET`    | `/v1/recordings/{recording_id}/download` | [Get a download link](#get-a-download-link)   |\n| `DELETE` | `/v1/recordings/{recording_id}`          | [Stop a recording](#stop-a-recording)         |\n| `DELETE` | `/v1/recordings/{recording_id}/file`     | [Delete the file](#delete-the-file)           |\n| `GET`    | `/v1/recordings/retention`               | [Retention](#retention)                       |\n\nRecording is billed at ₦0.10 per minute, on top of participant-minutes."
+        },
+        {
+          "heading": "The recording object",
+          "anchor": "the-recording-object",
+          "text": "```json\n{\n  \"id\": \"rec_01KZ1HA30PESN9RYQBWA6S5YAG\",\n  \"object\": \"recording\",\n  \"room_id\": \"room_01KZ1HA30PESN9RYQBWA6S5YAG\",\n  \"status\": \"completed\",\n  \"format\": \"m4a\",\n  \"quality\": \"standard\",\n  \"bitrate_kbps\": 64,\n  \"sample_rate_hz\": 48000,\n  \"storage_target\": \"external\",\n  \"bucket\": \"acme-calls\",\n  \"storage_key\": \"recordings/prj_01KZ…/room_01KZ…/rec_01KZ….m4a\",\n  \"duration_s\": 166,\n  \"size_bytes\": \"57665088\",\n  \"error\": null,\n  \"started_at\": \"2026-08-02T10:15:04.000Z\",\n  \"ended_at\": \"2026-08-02T10:17:50.000Z\",\n  \"created_at\": \"2026-08-02T10:15:02.000Z\",\n  \"deleted_at\": null,\n  \"deleted_by\": null\n}\n```\n\n| Field            | Type                                        | Notes                                            |\n| ---------------- | ------------------------------------------- | ------------------------------------------------ |\n| `status`         | see [below](#status)                        |                                                  |\n| `format`         | `m4a` \\| `ogg` \\| `mp3`                     |                                                  |\n| `quality`        | `voice` \\| `standard` \\| `high` \\| `studio` |                                                  |\n| `bitrate_kbps`   | integer                                     | Resolved from the preset, or your override       |\n| `sample_rate_hz` | integer                                     | `44100` or `48000`                               |\n| `storage_target` | `platform` \\| `external`                    | `external` means it went straight to your bucket |\n| `bucket`         | string                                      |                                                  |\n| `storage_key`    | string \\| null                              | Object key. Null until the file lands            |\n| `duration_s`     | integer \\| null                             |                                                  |\n| `size_bytes`     | string \\| null                              | A **string** - it can exceed a safe JS integer   |\n| `error`          | string \\| null                              | Why a failed recording failed, in plain terms    |\n| `started_at`     | ISO 8601 \\| null                            | Null if it never started                         |\n| `ended_at`       | ISO 8601 \\| null                            |                                                  |\n| `deleted_at`     | ISO 8601 \\| null                            | Set once the file is permanently gone            |\n| `deleted_by`     | `customer` \\| `retention` \\| null           | Who deleted it. `retention` is our policy        |"
+        },
+        {
+          "heading": "Status",
+          "anchor": "status",
+          "text": "| Status      | Meaning                                      |\n| ----------- | -------------------------------------------- |\n| `starting`  | Requested; the recorder is joining           |\n| `active`    | Recording now                                |\n| `completed` | Finished **and uploaded** - the file exists  |\n| `failed`    | Produced no usable file. You are not charged |\n| `aborted`   | Stopped before it produced anything          |\n\nOnly `completed` means the object is in storage. Branch on `status` before\noffering a play button - see [failed recordings](#when-a-recording-fails)."
+        },
+        {
+          "heading": "Start a recording",
+          "anchor": "start-a-recording",
+          "text": "There are two ways in, and they produce the same thing.\n\n**When you create the room** - [arms](/docs/rooms#recording-from-the-start) it, so\nrecording begins when the first person publishes:\n\n```json\nPOST /v1/rooms\n{ \"name\": \"consult-2291\", \"record\": true,\n  \"recording\": { \"format\": \"m4a\", \"quality\": \"standard\" } }\n```\n\n**On demand**, while the call is running:\n\n`POST /v1/rooms/{room_id}/recordings` → `201`\n\n```bash\ncurl -X POST $DUPLEX_API/v1/rooms/room_01KZ…/recordings \\\n  -H \"Authorization: Bearer sk_live_…\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{ \"quality\": \"high\", \"bitrate_kbps\": 96 }'\n```\n\nReturns the recording object with `status: \"starting\"`.\n\n**Errors:** `room_not_found` (404), `room_ended` (409),\n`recording_already_active` (409) when that room is already being recorded,\n`storage_not_configured` (503) when the project has no bucket,\n`storage_misconfigured` (422) when the bucket rejects us."
+        },
+        {
+          "heading": "Recording options",
+          "anchor": "recording-options",
+          "text": "Every field is optional. Anything you leave out falls back to the project's\n[recording defaults](/docs/storage#recording-defaults), then to the platform's.\n\n| Field            | Type                                        | Notes                              |\n| ---------------- | ------------------------------------------- | ---------------------------------- |\n| `format`         | `m4a` \\| `ogg` \\| `mp3`                     | Default `m4a`                      |\n| `quality`        | `voice` \\| `standard` \\| `high` \\| `studio` | Default `standard`                 |\n| `bitrate_kbps`   | integer 16–320                              | Overrides the preset's bitrate     |\n| `sample_rate_hz` | `44100` \\| `48000`                          | Overrides the preset's sample rate |\n\n| `quality`  | Bitrate  | Good for                                              |\n| ---------- | -------- | ----------------------------------------------------- |\n| `voice`    | 32 kbps  | Support lines, long calls, smallest files             |\n| `standard` | 64 kbps  | Default - speech is indistinguishable from the source |\n| `high`     | 128 kbps | Music, interviews, anything that will be edited       |\n| `studio`   | 192 kbps | Podcast masters                                       |\n\nPresets record at 48 kHz. Speech stops improving audibly above `standard`;\npaying for `studio` on a support call buys file size and nothing else.\n\n| `format` | Codec | Notes                                                   |\n| -------- | ----- | ------------------------------------------------------- |\n| `m4a`    | AAC   | Plays everywhere, iOS and Android included. The default |\n| `ogg`    | Opus  | Smallest at a given quality                             |\n| `mp3`    | MP3   | For pipelines that accept nothing else                  |"
+        },
+        {
+          "heading": "List recordings",
+          "anchor": "list-recordings",
+          "text": "`GET /v1/recordings` → `200`\n\n| Parameter        | Type                | Default |\n| ---------------- | ------------------- | ------- |\n| `limit`          | integer 1–100       | 25      |\n| `starting_after` | string              | -       |\n| `status`         | a [status](#status) | -       |\n| `room_id`        | string              | -       |\n\n```bash\ncurl \"$DUPLEX_API/v1/recordings?status=completed&limit=50\" \\\n  -H \"Authorization: Bearer sk_live_…\"\n```"
+        },
+        {
+          "heading": "Retrieve a recording",
+          "anchor": "retrieve-a-recording",
+          "text": "`GET /v1/recordings/{recording_id}` → `200`\n\n**Errors:** `recording_not_found` (404)."
+        },
+        {
+          "heading": "Get a download link",
+          "anchor": "get-a-download-link",
+          "text": "`GET /v1/recordings/{recording_id}/download` → `200`\n\n```json\n{\n  \"object\": \"recording_download\",\n  \"id\": \"rec_01KZ1HA30PESN9RYQBWA6S5YAG\",\n  \"url\": \"https://…?X-Amz-Signature=…\",\n  \"expires_at\": \"2026-08-02T11:41:10.000Z\"\n}\n```\n\nThe URL is signed and short-lived, and **unauthenticated by design**: anyone\nholding it can fetch the file until it expires. Treat it like a password - hand\nit straight to the person downloading, and never store it, log it, or put it in\na page that gets cached.\n\nMint the URL when someone presses play, not when the list renders. A link\nfetched with the page has usually expired by the time anyone clicks it.\n\n```jsx\nasync function play(recordingId) {\n  const { url } = await fetch(`/api/recordings/${recordingId}/url`).then((r) => r.json())\n  setSource(url) // <audio src={source} controls />\n}\n```\n\nOn React Native, hand the same URL to `expo-av` / `expo-audio` or\n`react-native-track-player`. `m4a` is the format both platforms decode natively.\n\n**Errors:** `recording_not_found` (404), `recording_not_ready` (409) when the\nfile has not finished uploading."
+        },
+        {
+          "heading": "Stop a recording",
+          "anchor": "stop-a-recording",
+          "text": "`DELETE /v1/recordings/{recording_id}` → `200`\n\nAsks the recorder to stop a recording that is still being captured. The file is\nfinalised and uploaded afterwards, so the response still says `active` - wait for\n[`recording.completed`](/docs/webhooks#recordingcompleted). This does **not** delete\nanything; to remove a file, see below.\n\n**Errors:** `recording_not_active` (409) when it has already finished."
+        },
+        {
+          "heading": "Delete the file",
+          "anchor": "delete-the-file",
+          "text": "`DELETE /v1/recordings/{recording_id}/file` → `200`\n\nPermanently deletes the audio file from wherever it was written - **your own\nbucket** if the project forwards there, otherwise ours - and returns the recording\nwith `deleted_at` set:\n\n```json\n{\n  \"id\": \"rec_01KZ1HA30PESN9RYQBWA6S5YAG\",\n  \"object\": \"recording\",\n  \"status\": \"completed\",\n  \"deleted_at\": \"2026-08-09T08:00:00.000Z\",\n  \"deleted_by\": \"customer\"\n}\n```\n\n- **It cannot be undone.** Neither we nor your bucket keeps a copy we can restore\n  (unless your bucket has versioning on, which is yours to manage).\n- The **record is kept**, so usage and invoices still trace to it. A deleted\n  recording leaves the list; `GET /v1/recordings/{id}` still returns it, and\n  `/download` answers `recording_deleted` (410).\n- Deleting twice is harmless: the second call returns the same recording.\n- A recording still being captured must be stopped first (`recording_still_active`, 409).\n- For your own bucket, the access key you connected must be allowed to delete\n  objects (`s3:DeleteObject`). A write-only key - a sensible policy for a recording\n  sink - gets `storage_misconfigured` (422) naming the reason, and nothing is changed.\n\nThe console's **Delete** button on the Recordings page calls this, and asks you to\ntype `delete` first.\n\n**Errors:** `recording_not_found` (404), `recording_still_active` (409),\n`storage_misconfigured` (422)."
+        },
+        {
+          "heading": "Retention",
+          "anchor": "retention",
+          "text": "`GET /v1/recordings/retention` → `200`\n\n```json\n{\n  \"object\": \"recording_retention\",\n  \"platform_storage\": { \"auto_delete\": true, \"after_days\": 90 },\n  \"own_bucket\": { \"auto_delete\": false, \"after_days\": null }\n}\n```\n\nRecordings written to **our** storage may be deleted automatically a set number of\ndays after they were made; the platform operator chooses the period (or turns it\noff). Those recordings show `deleted_by: \"retention\"`. If you need to keep a\nrecording longer than that, download it, or point the project at\n[your own bucket](/docs/storage).\n\n**Recordings in your own bucket are never deleted automatically** - not by\nretention, not by anything else we run. Only a `DELETE .../file` call you make\nremoves them."
+        },
+        {
+          "heading": "Waiting for the file",
+          "anchor": "waiting-for-the-file",
+          "text": "A recording that has _stopped_ is not yet a recording that has _landed_. The\nupload happens after the call ends, so poll or - better - wait for the\n[`recording.completed`](/docs/webhooks#recordingcompleted) webhook, which is the\nonly signal that the object actually exists.\n\n```js\n// your webhook handler\nif (event.type === 'recording.completed') {\n  await recordings.markReady(event.data.egress_id, {\n    durationSeconds: event.data.duration_s,\n    sizeBytes: event.data.size_bytes, // a string\n    key: event.data.storage_key,\n  })\n}\n```\n\nDo not construct a URL from `storage_key` yourself - ask for a signed one."
+        },
+        {
+          "heading": "When a recording fails",
+          "anchor": "when-a-recording-fails",
+          "text": "A recording that produced no file comes back with `status: \"failed\"`, a null\n`storage_key`, and an `error` explaining why in plain terms. You are not charged\nfor it, and `/download` returns `recording_not_ready` rather than a broken link.\n\nThe usual causes are a room that ended before anyone published - there is\nnothing to record, and the job aborts - and a bucket that refuses the upload.\nRun [Test connection](/docs/storage#test-the-connection) after any credential\nchange."
+        }
+      ]
+    },
+    {
+      "id": "storage",
+      "title": "Storage",
+      "url": "/docs/storage",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "Where this project's [recordings](/docs/recordings) are written. Set it once, in\nthe console under **Settings → Storage**, or through the API.\n\n| Method | Path               |                                                           |\n| ------ | ------------------ | --------------------------------------------------------- |\n| `GET`  | `/v1/storage`      | [Retrieve the configuration](#retrieve-the-configuration) |\n| `PUT`  | `/v1/storage`      | [Update the configuration](#update-the-configuration)     |\n| `POST` | `/v1/storage/test` | [Test the connection](#test-the-connection)               |"
+        },
+        {
+          "heading": "Two modes",
+          "anchor": "two-modes",
+          "text": "| `mode`     | Where the file goes                                            |\n| ---------- | -------------------------------------------------------------- |\n| `platform` | The deployment's default bucket, configured by whoever runs it |\n| `external` | Your own S3-compatible bucket                                  |\n\nOn `external` the recorder uploads **straight to your bucket** - the file never\ntouches platform storage. Any S3-compatible store works: AWS S3, Cloudflare R2,\nBackblaze B2, MinIO, Wasabi.\n\n`platform` is only available if an operator has configured a platform bucket;\n`platform_available` in the response says whether they have."
+        },
+        {
+          "heading": "Who deletes what",
+          "anchor": "who-deletes-what",
+          "text": "| Where the file is  | Deleted automatically?                           | You can delete it     |\n| ------------------ | ------------------------------------------------ | --------------------- |\n| `platform` (ours)  | Yes, if the operator turns on a retention period | Yes                   |\n| `external` (yours) | **Never**                                        | Yes - it is your file |\n\nSee [Delete the file](/docs/recordings#delete-the-file) and\n[Retention](/docs/recordings#retention). Deleting from your own bucket uses the access\nkey you connected, so it must be allowed to delete objects."
+        },
+        {
+          "heading": "The storage configuration object",
+          "anchor": "the-storage-configuration-object",
+          "text": "`GET /v1/storage` → `200`\n\n```json\n{\n  \"object\": \"storage_config\",\n  \"mode\": \"external\",\n  \"s3\": {\n    \"bucket\": \"acme-calls\",\n    \"region\": \"eu-west-1\",\n    \"endpoint\": \"\",\n    \"public_endpoint\": \"\",\n    \"access_key\": \"AKIAIOSFODNN7EXAMPLE\",\n    \"secret_key_set\": true,\n    \"secret_key_hint\": \"…X7Qp\",\n    \"force_path_style\": false,\n    \"path_prefix\": \"calls\"\n  },\n  \"defaults\": {\n    \"format\": \"m4a\",\n    \"quality\": \"standard\",\n    \"bitrate_kbps\": null,\n    \"sample_rate_hz\": null\n  },\n  \"platform_available\": true,\n  \"verified_at\": \"2026-08-02T09:02:11.000Z\",\n  \"last_error\": null,\n  \"updated_at\": \"2026-08-02T09:02:05.000Z\"\n}\n```\n\n| Field                | Notes                                                 |\n| -------------------- | ----------------------------------------------------- |\n| `mode`               | `platform` or `external`                              |\n| `s3`                 | The connection, or null if none is stored             |\n| `defaults`           | Recording options applied when a request omits them   |\n| `platform_available` | Whether `mode: platform` is usable on this deployment |\n| `verified_at`        | When a connection test last succeeded                 |\n| `last_error`         | Why the last test or upload failed                    |\n\nThe secret key is **never** returned. `secret_key_set` says whether one is\nstored and `secret_key_hint` shows its last few characters, which is enough to\ntell two keys apart without exposing either."
+        },
+        {
+          "heading": "Retrieve the configuration",
+          "anchor": "retrieve-the-configuration",
+          "text": "`GET /v1/storage` → `200`\n\n```bash\ncurl $DUPLEX_API/v1/storage -H \"Authorization: Bearer sk_live_…\"\n```"
+        },
+        {
+          "heading": "Update the configuration",
+          "anchor": "update-the-configuration",
+          "text": "`PUT /v1/storage` → `200`\n\n| Field      | Type                     | Notes                                                                                         |\n| ---------- | ------------------------ | --------------------------------------------------------------------------------------------- |\n| `mode`     | `platform` \\| `external` | **required**                                                                                  |\n| `s3`       | object \\| null           | Omit to keep the stored connection. `null` disconnects the bucket and forgets its credentials |\n| `defaults` | object                   | [Recording options](/docs/recordings#recording-options)                                          |\n\n```bash\ncurl -X PUT $DUPLEX_API/v1/storage \\\n  -H \"Authorization: Bearer sk_live_…\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"mode\": \"external\",\n    \"s3\": {\n      \"bucket\": \"acme-calls\",\n      \"region\": \"eu-west-1\",\n      \"access_key\": \"AKIA…\",\n      \"secret_key\": \"…\"\n    },\n    \"defaults\": { \"format\": \"m4a\", \"quality\": \"standard\" }\n  }'\n```\n\nOmitting `s3` keeps what is stored, which is how you flip `mode` back and forth\nwithout re-entering credentials. `\"s3\": null` with `mode: \"external\"` is\nrejected - a project cannot record externally with no bucket to record into."
+        },
+        {
+          "heading": "The S3 connection",
+          "anchor": "the-s3-connection",
+          "text": "| Field              | Type    | Default      | Notes                                                                               |\n| ------------------ | ------- | ------------ | ----------------------------------------------------------------------------------- |\n| `bucket`           | string  | **required** | 3–63 chars: lowercase letters, digits, dots, hyphens                                |\n| `region`           | string  | `us-east-1`  |                                                                                     |\n| `endpoint`         | string  | `\"\"`         | Where the **recorder** uploads. Empty for AWS S3. Must be reachable from our egress |\n| `public_endpoint`  | string  | `\"\"`         | Where a **browser** downloads from, when that differs                               |\n| `access_key`       | string  | **required** |                                                                                     |\n| `secret_key`       | string  | -            | Write-only. Omit on update to keep the stored one                                   |\n| `force_path_style` | boolean | `false`      | Required by MinIO and some S3 clones                                                |\n| `path_prefix`      | string  | `\"\"`         | Key prefix. May not contain `..`                                                    |\n\nSecrets are encrypted at rest and never returned.\n\nThe key needs **`s3:PutObject` and nothing else**. __BRAND__ writes objects; it\nnever lists or reads your bucket.\n\n#### `endpoint` vs `public_endpoint`\n\nTwo different machines reach the bucket: our recorder uploads to it, and your\nuser's browser downloads from it. When those need different hostnames - a Docker\nservice name, a private VPC endpoint - set both.\n\nDownload links are signed for `public_endpoint`, because SigV4 covers the `Host`\nheader: a URL signed for one host and fetched from another is rejected by the\nstore. Leave `public_endpoint` empty when one address serves both."
+        },
+        {
+          "heading": "Recording defaults",
+          "anchor": "recording-defaults",
+          "text": "`defaults` fills in whatever a recording request leaves out:\n\n```json\n{ \"defaults\": { \"format\": \"ogg\", \"quality\": \"voice\" } }\n```\n\nResolution order is **request → project defaults → platform defaults**. Setting\n`quality: \"voice\"` here makes every recording 32 kbps unless a request asks for\nsomething else."
+        },
+        {
+          "heading": "Test the connection",
+          "anchor": "test-the-connection",
+          "text": "`POST /v1/storage/test` → `200`\n\n```json\n{\n  \"object\": \"storage_test\",\n  \"ok\": true,\n  \"target\": \"external\",\n  \"bucket\": \"acme-calls\",\n  \"latency_ms\": 184,\n  \"error\": null\n}\n```\n\nWrites a small probe object with the same credentials the recorder uses, then\ndeletes it. `ok: false` comes with `error` saying what the store said.\n\nThis is the fastest way to find a credential, region or endpoint problem -\notherwise it surfaces as a `recording.failed` webhook after a real call, when\nthe audio is already gone. Run it after any credential change.\n\n**Errors:** `storage_not_configured` (503) when nothing is connected,\n`storage_misconfigured` (422) when the bucket rejects the probe."
+        }
+      ]
+    },
+    {
+      "id": "usage",
+      "title": "Usage",
+      "url": "/docs/usage",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "What this project has been metered for, and what it costs.\n\n| Method | Path        |                                                       |\n| ------ | ----------- | ----------------------------------------------------- |\n| `GET`  | `/v1/usage` | [Retrieve a usage summary](#retrieve-a-usage-summary) |"
+        },
+        {
+          "heading": "Billable units",
+          "anchor": "billable-units",
+          "text": "| Unit                        | Rate                | Metered                                                            |\n| --------------------------- | ------------------- | ------------------------------------------------------------------ |\n| `audio_participant_minutes` | ₦0.30 / min         | Per person, per minute connected without publishing video          |\n| `video_participant_minutes` | ₦0.50 / min         | Per person, per minute, if they published video during the session |\n| `recording_minutes`         | ₦0.10 / min         | Per minute of a room recorded                                      |\n| `egress_gb`                 | unpriced by default | Bandwidth, if the operator has set a rate                          |\n\nThese are the list rates. Your console's Billing page always shows the rate you\npay, which is lower if a discount applies to your organization - see\n[Billing](/docs/billing).\n\nA **participant-minute** is one person connected for one minute. A ten-minute\ncall with three people is thirty participant-minutes.\n\nEach participant-minute is billed **once, at one rate**. Someone who published\nvideo during a session is billed ₦0.50 for that minute - not ₦0.50 plus ₦0.30.\nSomeone who only listened is billed the audio rate, because receiving still\ncosts bandwidth.\n\nFractional minutes are billed as fractions rather than rounded up per\nparticipation, so a 90-second call costs a minute and a half.\n\nMetering happens when a person **leaves** - see\n[`participant.left`](/docs/webhooks#participantleft). A call still in progress has\nnot been metered yet, which is why a live room and the usage endpoint will not\nagree mid-call.\n\nEvery account gets 10 audio and 10 video participant-minutes free each day. They\nreset at midnight UTC and are applied before anything is charged."
+        },
+        {
+          "heading": "Retrieve a usage summary",
+          "anchor": "retrieve-a-usage-summary",
+          "text": "`GET /v1/usage` → `200`\n\n| Parameter    | Type                      | Default                    | Notes                |\n| ------------ | ------------------------- | -------------------------- | -------------------- |\n| `start_date` | `YYYY-MM-DD`              | First of the current month | Inclusive, UTC       |\n| `end_date`   | `YYYY-MM-DD`              | Today                      | Inclusive, UTC       |\n| `unit`       | a [unit](#billable-units) | -                          | Restrict to one unit |\n\n```bash\ncurl \"$DUPLEX_API/v1/usage?start_date=2026-08-01&end_date=2026-08-31\" \\\n  -H \"Authorization: Bearer sk_live_…\"\n```\n\n```json\n{\n  \"object\": \"usage_summary\",\n  \"start_date\": \"2026-08-01\",\n  \"end_date\": \"2026-08-31\",\n  \"currency\": \"NGN\",\n  \"data\": [\n    {\n      \"object\": \"usage_line\",\n      \"day\": \"2026-08-02\",\n      \"unit\": \"audio_participant_minutes\",\n      \"quantity\": \"1240.000000\",\n      \"currency\": \"NGN\",\n      \"unit_amount_minor\": \"10.000000\",\n      \"amount_minor\": \"12400.000000\"\n    }\n  ],\n  \"totals\": [\n    {\n      \"unit\": \"audio_participant_minutes\",\n      \"quantity\": \"1240.000000\",\n      \"amount_minor\": \"12400.000000\"\n    },\n    {\n      \"unit\": \"video_participant_minutes\",\n      \"quantity\": \"860.000000\",\n      \"amount_minor\": \"25800.000000\"\n    }\n  ],\n  \"total_amount_minor\": \"38200.000000\"\n}\n```\n\n`data` is one line per day per unit; `totals` is the same data collapsed across\nthe range.\n\n`start_date` must not be after `end_date`, or the request is rejected with\n`validation_failed`."
+        },
+        {
+          "heading": "Reading the numbers",
+          "anchor": "reading-the-numbers",
+          "text": "**Quantities and amounts are strings, and amounts are in minor units.**\n\nBoth decisions exist for the same reason: a billing figure that is wrong in the\nlast place is worse than one that takes a line of code to parse. A `numeric`\ndoes not survive a round trip through a JavaScript number, so quantities stay\nstrings, and money is counted in **kobo** (1/100 of a naira) so no fraction of a\nnaira is ever represented as a float.\n\n`\"amount_minor\": \"38200.000000\"` is **₦382.00**.\n\nDivide by 100 only when you display it, and use a decimal library if you are\nsumming amounts yourself:\n\n```js\n// display only - never accumulate in a JS number\nconst naira = (Number(total.amount_minor) / 100).toLocaleString('en-NG', {\n  minimumFractionDigits: 2,\n  maximumFractionDigits: 2,\n})\n```\n\n`unit_amount_minor` is the rate that line was charged at, in kobo per unit -\n`\"30.000000\"` is ₦0.30 per minute. It is stored per line rather than looked up,\nso historical usage keeps the price it was actually billed at - discount\nincluded - even after a rate or a discount changes.\n\n`currency` and the amount fields on a line are nullable: a unit with no rate\nconfigured is still metered, and simply has no money attached to it."
+        },
+        {
+          "heading": "Reconciliation",
+          "anchor": "reconciliation",
+          "text": "Billed totals are reconciled nightly against the raw call durations, so what you\nare charged always traces back to a specific person on a specific call. If a\nfigure here ever looks wrong, quote the `request_id` from the response - it\nmatches the server logs."
+        }
+      ]
+    },
+    {
+      "id": "billing",
+      "title": "Billing and top-ups",
+      "url": "/docs/billing",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "You pay for minutes people spend on calls, from a prepaid naira balance. There\nis no subscription and no minimum spend."
+        },
+        {
+          "heading": "What a call costs",
+          "anchor": "what-a-call-costs",
+          "text": "| What                         | Rate                     |\n| ---------------------------- | ------------------------ |\n| Audio participant-minute     | __RATE_AUDIO__ / min     |\n| Video participant-minute     | __RATE_VIDEO__ / min     |\n| Recording                    | __RATE_RECORDING__ / min |\n\nA **participant-minute** is one person connected for one minute: a ten-minute\ncall with three people is thirty participant-minutes. Each minute is billed\nonce, at one rate. Someone who published video during the session pays the\nvideo rate for that minute, not video plus audio. Fractions are billed as\nfractions, so a 90-second call costs a minute and a half.\n\nEvery account gets free credit each calendar month - ₦1,000 unless the platform\noperator has set another amount, and the Billing page always shows yours. Usage\nis charged against it first, it resets on the 1st, and unused credit does not\ncarry over. A month's credit is fixed when its first charge is made, so a change\nto the amount never rewrites a month that has already been billed."
+        },
+        {
+          "heading": "Discounts",
+          "anchor": "discounts",
+          "text": "An operator can discount your rates, for everyone or for your organization\nalone, as a percentage or as a fixed rate. Where one applies, the Billing page\nshows what you pay next to the list rate, with the offer's name and when it\nends. A discount is read when a call **starts**: it never changes minutes already\nrecorded, and when several apply, the lowest rate wins - they do not add up.\nThe [usage page](/docs/usage) explains how minutes\nare metered and how to reconcile them."
+        },
+        {
+          "heading": "Add funds",
+          "anchor": "add-funds",
+          "text": "Top up from the console with a card, bank transfer, USSD or any other method\nPaystack offers you at checkout.\n\n1. Open **Billing** in the console and choose **Add funds**.\n2. Pick an amount or type your own. The dialog shows the minimum and maximum,\n   and what your balance will be afterwards.\n3. Pay on Paystack's checkout page. You come back to Billing when it is done.\n\nThe balance is credited as soon as Paystack confirms the payment, and a receipt\nis emailed to your billing address. Confirmation normally arrives before you\nare back in the console. If it has not, the payment shows as **pending** with a\n**Check status** button, and it is credited automatically the moment Paystack\ntells us, even if you have closed the tab.\n\n:::note Each payment is credited once\nPayments are matched by their reference, and the credit is recorded in the same\ndatabase transaction that marks the payment successful. A payment Paystack\nreports twice, or one confirmed both by the webhook and by your browser coming\nback, is still credited exactly once.\n:::"
+        },
+        {
+          "heading": "When the balance runs out",
+          "anchor": "when-the-balance-runs-out",
+          "text": "Once this month's free credit is used and the balance reaches zero, new rooms and\ntokens are refused with `402 insufficient_balance`. **Calls already in progress\nare not interrupted.** Branch on the code to tell your own users the service is\npaused rather than broken:\n\n```ts\nimport { DuplexError } from '@duplex-sdk/server'\n\ntry {\n  await duplex.tokens.create({ room_id, identity })\n} catch (error) {\n  if (error instanceof DuplexError && error.code === 'insufficient_balance') {\n    await alertOps('Calling balance is empty - top up in the console.')\n    return Response.json({ error: 'Calls are paused. Try again shortly.' }, { status: 503 })\n  }\n  throw error\n}\n```"
+        },
+        {
+          "heading": "Low-balance alerts",
+          "anchor": "low-balance-alerts",
+          "text": "Under **Billing → Alerts** you can set a threshold and a billing email. When the\nbalance falls below the threshold we send one email, and we do not send another\nuntil you have topped up above it again. Send it to a shared inbox rather than\none person's, so a holiday does not pause your calls."
+        },
+        {
+          "heading": "The ledger and statements",
+          "anchor": "the-ledger-and-statements",
+          "text": "Every change to the balance is a ledger entry, and the balance after it is\nrecorded alongside, so the history always adds up.\n\n| Kind         | What it is                                               |\n| ------------ | -------------------------------------------------------- |\n| `topup`      | A successful Paystack payment                             |\n| `usage`      | Minutes metered when a participant left a call            |\n| `grant`      | Credit added by the platform operator                     |\n| `refund`     | Money returned for a disputed charge                      |\n| `adjustment` | A correction in either direction, with the reason shown   |\n\n**Billing → Statements** shows any month's opening and closing balance, what\nwas added and spent, and usage by unit. Print it, or save it as a PDF from the\nprint dialog, for your accounts."
+        },
+        {
+          "heading": "Usage from the API",
+          "anchor": "usage-from-the-api",
+          "text": "`GET /v1/usage` returns metered units and their cost for a date range, so you\ncan bill your own customers or watch spend from your monitoring.\n\n:::tabs\n```bash cURL\ncurl \"$DUPLEX_API_URL/v1/usage?start_date=2026-08-01&end_date=2026-08-31\" \\\n  -H \"Authorization: Bearer $DUPLEX_API_KEY\"\n```\n```ts Node.js\nconst usage = await duplex.usage.summary({ start_date: '2026-08-01', end_date: '2026-08-31' })\n```\n:::\n\nSee [Retrieve a usage summary](/docs/reference/usage#get-usage) for the full\nresponse."
+        }
+      ]
+    },
+    {
+      "id": "errors",
+      "title": "Errors",
+      "url": "/docs/errors",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "Every error is [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem\ndetail, served as `application/problem+json`.\n\n```json\n{\n  \"type\": \"https://__SITE__/docs/errors/room_not_found\",\n  \"title\": \"Room not found\",\n  \"status\": 404,\n  \"detail\": \"No room with id room_01KZ… exists in project prj_01KZ…. It may have ended, or belong to a different project.\",\n  \"code\": \"room_not_found\",\n  \"request_id\": \"req_01KZ1HA30PESN9RYQBWA6S5YAG\"\n}\n```\n\n| Field        | Notes                                                                   |\n| ------------ | ----------------------------------------------------------------------- |\n| `type`       | A URI for this error class                                              |\n| `title`      | Short, human-readable summary                                           |\n| `status`     | Repeats the HTTP status                                                 |\n| `code`       | **Branch on this.** Stable: once released, a code never changes meaning |\n| `detail`     | Written for the person reading it at 2am - what happened and what to do |\n| `request_id` | Matches our logs. Quote it in any support conversation                  |\n| `errors`     | Present on `validation_failed`: `[{ path, message }]`                   |\n\nBranch on `code`, never on `detail`. Detail strings are written to be useful to\na human and may be reworded; codes are a contract.\n\n```js\nconst response = await fetch(`${API}/v1/rooms`, { method: 'POST', headers, body })\n\nif (!response.ok) {\n  const problem = await response.json()\n  switch (problem.code) {\n    case 'room_name_conflict':\n      return reuseExistingRoom()\n    case 'insufficient_balance':\n      return promptTopUp()\n    case 'rate_limit_exceeded':\n      return backOff(response.headers.get('Retry-After'))\n    default:\n      throw new Error(`${problem.title}: ${problem.detail} (${problem.request_id})`)\n  }\n}\n```"
+        },
+        {
+          "heading": "Catalogue",
+          "anchor": "catalogue",
+          "text": ""
+        },
+        {
+          "heading": "Authentication and access",
+          "anchor": "authentication-and-access",
+          "text": "| Code                | Status | Means                                |\n| ------------------- | ------ | ------------------------------------ |\n| `missing_api_key`   | 401    | No `Authorization` header            |\n| `invalid_api_key`   | 401    | Key unknown, revoked, or malformed   |\n| `forbidden`         | 403    | The key is valid but may not do this |\n| `project_suspended` | 403    | The organization is suspended        |\n\n`invalid_api_key` is deliberately vague about _why_ - it never reveals whether a\nkey exists or has been revoked."
+        },
+        {
+          "heading": "Billing",
+          "anchor": "billing",
+          "text": "| Code                   | Status | Means                                              |\n| ---------------------- | ------ | -------------------------------------------------- |\n| `insufficient_balance` | 402    | Monthly free credit spent and the balance is empty |\n| `quota_exceeded`       | 429    | A configured quota was hit                         |"
+        },
+        {
+          "heading": "Not found",
+          "anchor": "not-found",
+          "text": "| Code                         | Status | Means                                  |\n| ---------------------------- | ------ | -------------------------------------- |\n| `room_not_found`             | 404    | No such room in this project           |\n| `participant_not_found`      | 404    | Nobody with that identity is connected |\n| `recording_not_found`        | 404    | No such recording in this project      |\n| `recording_deleted`          | 410    | Its file was permanently deleted       |\n| `webhook_endpoint_not_found` | 404    | No such webhook endpoint               |\n| `webhook_delivery_not_found` | 404    | No such delivery                       |\n\n\"In this project\" matters: a live key cannot see a test project's rooms, so a\nvalid id used with the wrong key is a 404 rather than a 403."
+        },
+        {
+          "heading": "Conflicts",
+          "anchor": "conflicts",
+          "text": "| Code                            | Status | Means                                                              |\n| ------------------------------- | ------ | ------------------------------------------------------------------ |\n| `room_name_conflict`            | 409    | A room with that name is already active                            |\n| `identity_in_use`               | 409    | That identity is already in the room                               |\n| `room_ended`                    | 409    | The room has already ended                                         |\n| `recording_already_active`      | 409    | That room is already being recorded                                |\n| `recording_not_active`          | 409    | That recording has already finished                                |\n| `recording_not_ready`           | 409    | The file has not finished uploading yet                            |\n| `recording_still_active`        | 409    | Stop the recording before deleting its file                        |\n| `idempotency_request_in_flight` | 409    | Another request with that key is still running - retry in a moment |"
+        },
+        {
+          "heading": "Validation",
+          "anchor": "validation",
+          "text": "| Code                     | Status | Means                                                 |\n| ------------------------ | ------ | ----------------------------------------------------- |\n| `validation_failed`      | 422    | See the `errors` array for the offending fields       |\n| `token_ttl_too_long`     | 422    | `ttl_seconds` above 3600                              |\n| `idempotency_key_reused` | 422    | Same key, different body                              |\n| `storage_misconfigured`  | 422    | The bucket rejected us - check keys, region, endpoint |"
+        },
+        {
+          "heading": "Limits",
+          "anchor": "limits",
+          "text": "| Code                  | Status | Means                        |\n| --------------------- | ------ | ---------------------------- |\n| `rate_limit_exceeded` | 429    | Slow down; see `Retry-After` |"
+        },
+        {
+          "heading": "Ours, not yours",
+          "anchor": "ours-not-yours",
+          "text": "| Code                     | Status | Means                                           |\n| ------------------------ | ------ | ----------------------------------------------- |\n| `media_server_error`     | 502    | A problem on our side; safe to retry            |\n| `storage_not_configured` | 503    | No bucket: connect one under Settings → Storage |"
+        },
+        {
+          "heading": "What to retry",
+          "anchor": "what-to-retry",
+          "text": "| Situation                           | Retry?                                 |\n| ----------------------------------- | -------------------------------------- |\n| `429 rate_limit_exceeded`           | Yes, after `Retry-After`               |\n| `502 media_server_error`            | Yes, with backoff                      |\n| `503 storage_not_configured`        | No - fix the configuration first       |\n| `409 idempotency_request_in_flight` | Yes, after a moment, with the same key |\n| Any other 4xx                       | No. Fix the request                    |\n\nUse an `Idempotency-Key` on POSTs you intend to retry, so a retry cannot create\na second room or a second recording. See\n[idempotency](/docs/conventions#idempotency)."
+        },
+        {
+          "heading": "Console errors",
+          "anchor": "console-errors",
+          "text": "These come from the dashboard's own session-authenticated endpoints rather than\nfrom `/v1`, and you will not see them with an API key.\n\n| Code                  | Status | Means                                       |\n| --------------------- | ------ | ------------------------------------------- |\n| `session_required`    | 401    | Not signed in, or the session expired       |\n| `invalid_credentials` | 401    | Wrong email or password                     |\n| `email_in_use`        | 409    | An account already exists with that address |\n| `weak_password`       | 422    | Password below the minimum length           |\n| `project_not_found`   | 404    | No such project in this organization        |\n| `api_key_not_found`   | 404    | No such key in this project                 |"
+        },
+        {
+          "heading": "Client-side errors",
+          "anchor": "client-side-errors",
+          "text": "Failures that happen on the call itself - a rejected token, a refused\nmicrophone, a network that will not carry media - surface as a\n`DuplexCallError` with its own small set of codes. See\n[SDK errors](/docs/sdks/client#errors)."
+        }
+      ]
+    },
+    {
+      "id": "going-live",
+      "title": "Going live",
+      "url": "/docs/going-live",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "Test keys and live keys reach separate projects with separate rooms,\nrecordings, webhooks and usage. Moving to live is swapping the key and checking\nthe handful of things below."
+        },
+        {
+          "heading": "Keys",
+          "anchor": "keys",
+          "text": "- [ ] Create a **live** key (`sk_live_…`) and store it in your secret manager,\n      not in source control or a `.env` that ships.\n- [ ] Confirm the key is only read on the server. Search your client bundles for\n      `sk_live_` and `sk_test_`: neither should appear.\n- [ ] Give each service its own key, so you can revoke one without the others.\n      Keys are shown once; we keep only a hash and cannot show it again."
+        },
+        {
+          "heading": "Tokens",
+          "anchor": "tokens",
+          "text": "- [ ] Your join endpoint checks the signed-in user may join **this** room before\n      minting. A token is a key to the room.\n- [ ] Each person gets their own `identity`, stable across reconnects (your user\n      id works). Two people with one identity knock each other out.\n- [ ] Use `subscriber` for people who only watch or listen. See\n      [roles](/docs/tokens#roles).\n- [ ] Keep `ttl_seconds` short: tokens only need to last until the person joins.\n      Mint a fresh one when they come back."
+        },
+        {
+          "heading": "Rooms",
+          "anchor": "rooms",
+          "text": "- [ ] Name rooms after your own record (`ride-4821`, `consult-77`) and handle\n      `409 room_name_conflict` by looking the active room up with\n      `GET /v1/rooms?name=…`.\n- [ ] Send an `Idempotency-Key` on every POST you might retry. The Node SDK does\n      this for you; pass your own when a retry can outlive the process.\n- [ ] Set `max_participants` to what the call needs. A two-person call capped at\n      two cannot be joined by a third token, however it was obtained."
+        },
+        {
+          "heading": "Webhooks",
+          "anchor": "webhooks",
+          "text": "- [ ] Add a live webhook endpoint. Test and live endpoints are separate.\n- [ ] Verify `X-Signature` on every delivery and reject anything older than five\n      minutes. See [verifying a delivery](/docs/webhooks#verifying-a-delivery).\n- [ ] Deduplicate on `event.id`: delivery is at least once.\n- [ ] Answer `2xx` within ten seconds and do slow work in a queue. Endpoints that\n      fail for 24 hours are disabled."
+        },
+        {
+          "heading": "Errors",
+          "anchor": "errors",
+          "text": "- [ ] Branch on `code`, never on `detail`. See the [error catalogue](/docs/errors).\n- [ ] Back off on `429` for the `Retry-After` seconds.\n- [ ] Handle `402 insufficient_balance` with a message your users understand.\n- [ ] Log `request_id` with every failure. Quote it when you contact support."
+        },
+        {
+          "heading": "Calls in the app",
+          "anchor": "calls-in-the-app",
+          "text": "- [ ] Show a clear state while connecting and while reconnecting. Networks drop.\n- [ ] Handle `device_denied`: explain how to allow the microphone or camera in\n      the browser or system settings.\n- [ ] On iOS Safari and in-app browsers, audio may need a tap to start. Render a\n      button for `canPlayAudio === false`. See\n      [audio autoplay](/docs/sdks/client#audio-autoplay).\n- [ ] Run the [pre-call network test](/docs/sdks/client#pre-call-network-test)\n      for users who report bad calls."
+        },
+        {
+          "heading": "Recordings",
+          "anchor": "recordings",
+          "text": "- [ ] If you record calls, tell people. Recording laws differ by country, and\n      consent is your responsibility.\n- [ ] Connect your own bucket if recordings must stay in your account, and run\n      the [storage test](/docs/storage#test-the-connection) after any change.\n- [ ] Fetch files only after `recording.completed`. Download links expire; mint a\n      new one each time someone plays a recording."
+        },
+        {
+          "heading": "Money",
+          "anchor": "money",
+          "text": "- [ ] Add funds before launch, so the first busy day does not exhaust the free\n      monthly credit and pause calls.\n- [ ] Set a [low-balance alert](/docs/billing#low-balance-alerts) to a shared\n      inbox."
+        },
+        {
+          "heading": "Versioning",
+          "anchor": "versioning",
+          "text": "The major version is in the path. Within `/v1` the API only ever gains fields:\na released field is never removed or repurposed. Ignore fields you do not\nrecognise, and a new one will never break you.\n\nWhen something goes wrong, email __SUPPORT__ with the `request_id`."
+        }
+      ]
+    },
+    {
+      "id": "sdk-server",
+      "title": "Node.js server SDK",
+      "url": "/docs/sdks/server",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "Create and manage voice and video rooms from your backend. The __BRAND__ server SDK issues a short-lived join token for each participant and gives you access to room management, audio recordings, usage reports, and webhooks."
+        },
+        {
+          "heading": "Installation",
+          "anchor": "installation",
+          "text": "```bash\nnpm install @duplex-sdk/server\n```\n\nUse Node.js 20 or later. The package uses ES module imports and includes TypeScript declarations. You also need a __BRAND__ project and a secret API key for that project."
+        },
+        {
+          "heading": "Configure your backend",
+          "anchor": "configure-your-backend",
+          "text": "The server SDK sends REST requests to `https://__API__` by default. If you run your own __BRAND__ deployment, set `DUPLEX_API_URL` to its API origin. The browser or mobile app connects to the separate media URL in the token response.\n\nStore `DUPLEX_API_KEY` in your server environment or secret manager. Use a secret project key that starts with `sk_`. Keep it out of browser bundles, mobile apps, and logs.\n\n```js\nimport { Duplex } from '@duplex-sdk/server'\n\nconst apiKey = process.env.DUPLEX_API_KEY\nconst baseUrl = process.env.DUPLEX_API_URL || 'https://__API__'\n\nif (!apiKey) {\n  throw new Error('Set DUPLEX_API_KEY on your server.')\n}\n\nexport const duplex = new Duplex({ apiKey, baseUrl })\n```"
+        },
+        {
+          "heading": "Create a room and let someone join",
+          "anchor": "create-a-room-and-let-someone-join",
+          "text": "A room is where people meet. A join token gives one person permission to enter one room. Your application decides who belongs in each room.\n\nCreate a room when your application creates a call or meeting. Save the returned `room.id` with your application record so you can issue tokens for that same room later. A room name is unique among active rooms in a project and can be reused after the room ends.\n\n```js\nconst room = await duplex.rooms.create(\n  { name: 'appointment-4821', max_participants: 2 },\n  { idempotencyKey: 'create-appointment-4821' },\n)\n```\n\nIn your join endpoint, authenticate the person and check they may join the room. Read the room ID and participant identity from your own application records before issuing the token. The IDs in this example stand in for those trusted values.\n\n```js\nconst join = await duplex.tokens.create({\n  room_id: room.id,\n  identity: 'user-77',\n  name: 'Musa',\n  role: 'publisher',\n  ttl_seconds: 600,\n})\n\nconst credentials = { token: join.token, url: join.url }\n```\n\nReturn `credentials` as JSON to the client that requested them. Give each participant a distinct identity within the room. Use `publisher` for someone who will share audio or video, `subscriber` for a receive-only participant, or `moderator` for a participant who needs moderation permissions.\n\nToken lifetime is measured in seconds. A token that expires can no longer be used for a new join. An existing connection can remain in the room until it disconnects or the room ends.\n\nPass both fields to the [browser SDK](/docs/sdks/client), [React web UI](/docs/sdks/react), or [React Native SDK](/docs/sdks/react-native)."
+        },
+        {
+          "heading": "Rooms and participants",
+          "anchor": "rooms-and-participants",
+          "text": "Use `rooms.get(roomId)` to read one room and `rooms.listParticipants(roomId)` to see who is connected. Use `rooms.removeParticipant(roomId, identity)` to remove one person or `rooms.end(roomId)` to close the room for everyone.\n\nFor one page of rooms, call `rooms.list()`. The result contains `data`, `has_more`, and `next_cursor`. Pass the cursor as `starting_after` to request the next page. To walk all pages, use `listAll()`.\n\n```js\nfor await (const activeRoom of duplex.rooms.listAll({ status: 'active' })) {\n  console.log(activeRoom.id, activeRoom.name)\n}\n```"
+        },
+        {
+          "heading": "Audio recordings and usage",
+          "anchor": "audio-recordings-and-usage",
+          "text": "To start an audio recording during a call, use `duplex.rooms.startRecording(roomId)`. You can set `record: true` when creating a room to start recording once someone publishes media. Use `duplex.recordings.stop(recordingId)` to stop an individual recording. Give participants any recording notice or consent controls your application requires.\n\nWait for a recording to reach `completed` before requesting a download. You can check its status with `recordings.get(recordingId)` or listen for the `recording.completed` webhook.\n\n```js\nconst link = await duplex.recordings.downloadUrl(recordingId, {\n  expires_in_seconds: 900,\n})\n```\n\nThe returned `link.url` expires. Check a viewer's permission before sharing it. Use `storage.get()`, `storage.update()`, and `storage.test()` to inspect, configure, and test recording storage. Use `usage.summary()` to retrieve usage for a date range. [Recording API](/docs/reference) · [Usage API](/docs/reference)"
+        },
+        {
+          "heading": "Verify webhooks",
+          "anchor": "verify-webhooks",
+          "text": "__BRAND__ can notify your backend when a room starts or ends, a participant joins or leaves, or a recording completes or fails. Configure a destination with `webhookEndpoints.create()` or through your project's webhook settings. Store the destination's signing secret on your server.\n\nGive `constructEvent()` the original HTTP request body and its `X-Signature` header. If your framework parses JSON automatically, configure this route to preserve the raw body. The example uses the standard Fetch `Request` and `Response` objects. Supply your own `saveEvent` function to store or queue verified events.\n\n```js\nimport { Webhooks } from '@duplex-sdk/server'\n\nconst webhooks = new Webhooks()\n\nexport async function receiveDuplexWebhook(request, signingSecret, saveEvent) {\n  const body = await request.text()\n  let event\n\n  try {\n    event = webhooks.constructEvent(body, request.headers.get('X-Signature'), signingSecret)\n  } catch {\n    return new Response('Invalid webhook', { status: 400 })\n  }\n\n  await saveEvent(event)\n  return new Response(null, { status: 204 })\n}\n```\n\nStore `event.id` with the record you process. __BRAND__ may deliver the same event again, and the ID stays the same on a retry. Acknowledge the delivery after your application saves it or queues it successfully. [Webhook API and event reference](/docs/reference)"
+        },
+        {
+          "heading": "Errors and retries",
+          "anchor": "errors-and-retries",
+          "text": "A failed API response throws a `DuplexError` with a machine-readable `code`, HTTP `status`, and a `requestId` when the server provides one. For a validation error, inspect `issues` for the fields that need attention. A request that fails at the network level can throw a `DuplexConnectionError`. Keep the request ID when troubleshooting a failed API request.\n\nThe SDK uses up to three attempts by default, including the first attempt. Set `maxRetries: 1` in the client options for a single attempt. Use `timeoutMs` to change the deadline for each attempt.\n\nThe SDK sets an idempotency key for each POST so that retries can reuse the original result. If your application will repeat an operation across process restarts, supply your own `idempotencyKey`. Reuse it with the same request body for the same operation and generate a new key for each new operation."
+        }
+      ]
+    },
+    {
+      "id": "sdk-client",
+      "title": "JavaScript client",
+      "url": "/docs/sdks/client",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "The call itself: join, camera, microphone, leave, plus a list of people and\ntheir tracks. For native mobile applications, see [React Native](#react-native).\n\n```bash\nnpm install @duplex-sdk/client\n```\n\nBuilding a React app? [`@duplex-sdk/react`](/docs/sdks/react) gives you a working call in\nten lines and is built on this package - you can drop down to it later without\nmigrating anything."
+        },
+        {
+          "heading": "Joining a call",
+          "anchor": "joining-a-call",
+          "text": "Your backend mints a [token](/docs/reference); the client joins with it.\n\n```js\nimport { joinCall } from '@duplex-sdk/client'\n\nconst { token, url } = await fetch('/api/call-token').then((r) => r.json())\n\nconst call = await joinCall({ token, url, camera: true, microphone: true })\n```\n\n`joinCall(options): Promise<DuplexCall>` resolves once connected and throws a\n[`DuplexCallError`](#errors) if it cannot connect.\n\nEverything a real-time transport usually makes you configure - adaptive\nquality, layer selection, relay fallback, reconnection, remote audio playback -\nis decided for you. There is one right answer for a call product, and making\neach customer rediscover it is not a feature."
+        },
+        {
+          "heading": "`CallOptions`",
+          "anchor": "calloptions",
+          "text": "| Option                  | Type                   | Default      | Notes                                                                   |\n| ----------------------- | ---------------------- | ------------ | ----------------------------------------------------------------------- |\n| `token`                 | string                 | **required** | From `POST /v1/tokens`                                                  |\n| `url`                   | string                 | **required** | From the same response                                                  |\n| `camera`                | boolean                | `false`      | Publish the camera on join. Off by default - ask before taking a camera |\n| `microphone`            | boolean                | `true`       | Publish the microphone on join                                          |\n| `audio`                 | `'auto'` \\| `'manual'` | `'auto'`     | Remote audio playback. See [below](#audio-autoplay)                     |\n| `receiveVideo`          | boolean                | profile      | `false` makes an audio-only client that never downloads video           |\n| `forceRelay`            | boolean                | `false`      | Send all media through TURN                                             |\n| `audioProcessing`       | object                 | all on       | `{ echoCancellation, noiseSuppression, autoGainControl }`               |\n| `quality`               | profile name           | `'auto'`     | The bandwidth ceiling. See [quality profiles](#quality-profiles)        |\n| `audioFirst`            | boolean \\| object      | `true`       | Suspend video when audio suffers. See below                             |\n| `healthThresholds`      | object                 | see below    | Where each health grade begins                                          |\n| `diagnosticsIntervalMs` | number                 | `2000`       | How often stats are sampled                                             |\n\n`receiveVideo: false` is the right choice for a voice product on metered mobile\ndata: the client never downloads video at all, rather than downloading and\ndiscarding it. It defaults to whatever the quality profile says - `false` for\n`audio-saver`, `true` otherwise.\n\n`audioFirst` gives audio priority by suspending the camera after eight seconds\nof poor network health, measured audio loss above 2%, audio jitter above\n60 ms, or estimated upstream bandwidth below 150 kbps. The camera returns\nafter 20 seconds of measured recovery. An upstream estimate below 200 kbps\nwhile the camera is off doubles the delay before testing video again. This\ngives the SDK a chance to recover if the estimate stops updating without\nvideo traffic. The SDK only restores video it suspended. Pass\n`{ suspendAfterMs, restoreAfterMs }` to change the delays or `false` to leave\nvideo adaptation to the transport.\n\nListen for `videoSuspended` and tell the person why their camera went off.\nWithout that it reads as a bug in your application.\n\n`forceRelay: true` is slower and costlier, so it is off by default. Turn it on\nto verify TURN works end to end, or for networks that let nothing else through.\n\n`audioProcessing` defaults are all on, which is right for speech. Turn\n`noiseSuppression` and `autoGainControl` off if you are recording music."
+        },
+        {
+          "heading": "Showing people",
+          "anchor": "showing-people",
+          "text": "The SDK gives you the people on the call and their tracks. It does not give you\nmarkup - every product lays a call out differently, and an SDK that ships\ncomponents is one you end up fighting. Attaching a track is a single DOM call.\n\n```js\ncall.on('peers', (peers) => {\n  for (const peer of peers) {\n    const tile = tileFor(peer.identity) // your function\n\n    // Null while the camera is off - render an avatar instead.\n    peer.camera?.attach(tile.querySelector('video'))\n\n    // Never attach your own microphone: that is a feedback loop.\n    if (!peer.isLocal) peer.microphone?.attach(tile.querySelector('audio'))\n  }\n})\n```\n\nIn React, attach in an effect and detach on cleanup, so a re-render cannot leave\na stale element bound to the track:\n\n```jsx\nfunction Tile({ peer }) {\n  const video = useRef(null)\n\n  useEffect(() => {\n    const camera = peer.camera\n    if (!camera || !video.current) return\n    camera.attach(video.current)\n    return () => camera.detach(video.current)\n  }, [peer.camera])\n\n  return (\n    <div className={peer.speaking ? 'tile speaking' : 'tile'}>\n      {peer.camera ? (\n        <video ref={video} autoPlay playsInline muted={peer.isLocal} />\n      ) : (\n        <Avatar name={peer.name ?? peer.identity} />\n      )}\n      <span>{peer.name ?? peer.identity}</span>\n    </div>\n  )\n}\n```\n\nDepend on `peer.camera`, not on `peer`. The SDK keeps **one wrapper per\nunderlying track**, so `peer.camera` is referentially stable while the track is;\n`peer` itself is rebuilt on every roster change - including every time someone\nstarts or stops speaking. Keying the effect on `peer` would detach and reattach\nthe element several times a second and visibly stutter the video."
+        },
+        {
+          "heading": "`Peer`",
+          "anchor": "peer",
+          "text": "| Field               | Type                                                             | Notes                                                            |\n| ------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |\n| `identity`          | string                                                           | The identity you passed to `POST /v1/tokens`                     |\n| `name`              | string \\| null                                                   | Display name                                                     |\n| `isLocal`           | boolean                                                          | True for the person using this browser                           |\n| `speaking`          | boolean                                                          | True while they are talking - use it for the active-speaker ring |\n| `connectionQuality` | `'excellent'` \\| `'good'` \\| `'poor'` \\| `'lost'` \\| `'unknown'` | The media network's view of their link                           |\n| `camera`            | `PeerTrack` \\| null                                              | Null while the camera is off                                     |\n| `microphone`        | `PeerTrack` \\| null                                              | Null while muted                                                 |\n\n`call.peers` is everyone, local participant first."
+        },
+        {
+          "heading": "`PeerTrack`",
+          "anchor": "peertrack",
+          "text": "| Member             | Notes                                                |\n| ------------------ | ---------------------------------------------------- |\n| `kind`             | `'audio'` or `'video'`                               |\n| `attach(element)`  | Bind to a `<video>` or `<audio>` element             |\n| `detach(element?)` | Unbind. Omit the element to detach from all of them  |\n| `mediaStreamTrack` | The underlying W3C track - the portable escape hatch |\n\nUse `mediaStreamTrack` to wrap the track in a `MediaStream` for React Native's\n`RTCView`, or to feed it to your own processing."
+        },
+        {
+          "heading": "Events",
+          "anchor": "events",
+          "text": "`call.on(event, listener)` returns an **unsubscribe function**.\n\n| Event            | Argument           | Fires when                                                                    |\n| ---------------- | ------------------ | ----------------------------------------------------------------------------- |\n| `peers`          | `Peer[]`           | The roster changed: someone joined, left, muted, spoke, or turned a camera on |\n| `state`          | `CallState`        | The connection state changed                                                  |\n| `error`          | `DuplexCallError`  | Something failed after joining                                                |\n| `audio`          | `boolean`          | Whether remote audio is allowed to play                                       |\n| `message`        | `CallMessage`      | A data message arrived                                                        |\n| `health`         | `ConnectionHealth` | The measured grade of this device's link changed                              |\n| `videoSuspended` | `boolean`          | Video was suspended to protect audio, or restored                             |\n\n```js\nconst off = call.on('peers', render)\n// later\noff()\n```\n\n`peers` fires on **every** roster change, active-speaker changes included - that\nis several times a second during a conversation. Render from it, but do not do\nexpensive work in it."
+        },
+        {
+          "heading": "`CallState`",
+          "anchor": "callstate",
+          "text": "`'connecting'` → `'connected'` → (`'reconnecting'` ↔ `'connected'`) → `'left'`\n\nLiveKit attempts transport reconnection automatically. Keep the call object\nand show a reconnecting indicator while it works.\n\nOnce `state` is `'left'`, `call.leftReason` says why:\n\n| `leftReason`         | Means                                           |\n| -------------------- | ----------------------------------------------- |\n| `you_left`           | You called `leave()`                            |\n| `removed`            | `DELETE /v1/rooms/{id}/participants/{identity}` |\n| `room_ended`         | The room closed                                 |\n| `duplicate_identity` | Someone joined with the same identity           |\n| `connection_lost`    | The network gave up                             |\n\n```js\ncall.on('state', (state) => {\n  if (state === 'left' && call.leftReason === 'connection_lost') showRetry()\n})\n```"
+        },
+        {
+          "heading": "Fresh-token recovery",
+          "anchor": "fresh-token-recovery",
+          "text": "Use the same `callId` that your application uses to track the logical call.\nThe browser and React Native `joinCall` functions both accept `recovery`.\nThe callback requests a fresh token from your authenticated backend only\nafter LiveKit has exhausted transport recovery.\n\n```ts\nconst call = await joinCall({\n  token,\n  url,\n  callId,\n  recovery: {\n    deadlineMs: 60_000,\n    maxAttempts: 3,\n    async getToken({ callId, signal }) {\n      const response = await fetch(`/api/calls/${encodeURIComponent(callId!)}/rejoin`, {\n        method: 'POST',\n        signal,\n      })\n      if ([401, 403, 404, 410].includes(response.status)) return null\n      if (!response.ok) throw new Error('The credential service is unavailable')\n      return (await response.json()).token\n    },\n  },\n})\ncall.on('connection', ({ phase, recoverable }) => updateCallStatus(phase, recoverable))\n```\n\nThe example's application endpoint checks that the caller still owns an\nactive session and returns a token for the original room and participant.\nUse your database to authorize that decision. `null` ends recovery. The\nSDK retains the call object, microphone and camera choices, and applicable\ndevice selections. Screen sharing requires a new user action. Ending the\ncall, removing the participant, closing the room, or a duplicate-identity\ndisconnect cancels recovery.\n\n`call.connectionStatus` and the `connection` event distinguish `connecting`,\n`connected`, `degraded`, `reconnecting`, `recovering`, `disconnected` and\n`ended`. The legacy `state` event uses `reconnecting` for both retry stages.\n`call.mediaDiagnostics` and `getDiagnostics().media` report track state,\nobservable microphone interruptions, and time to first publication or\nsubscription. A missing timing is `null`. Playback and decodable audio\nshould be confirmed with a media test."
+        },
+        {
+          "heading": "Controls",
+          "anchor": "controls",
+          "text": "| Method               | Notes                                                                                                                                                                                                                                                      |\n| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |\n| `setCamera(on)`      | Publishing video steps this person to the ₦0.30 rate                                                                                                                                                                                                       |\n| `setMicrophone(on)`  | Mute and unmute                                                                                                                                                                                                                                            |\n| `setScreenShare(on)` | Browser only. Resolves to whether you are now sharing; closing the picker is not an error. Needs a click or tap, and a token with `screen_share` on (the default). Captured and sent no higher than the call's [quality profile](#quality-profiles) allows |\n| `flipCamera()`       | Front ↔ back. A no-op while the camera is off, except that the next `setCamera(true)` uses it                                                                                                                                                              |\n| `leave()`            | Stops the meter for them. Safe to call more than once                                                                                                                                                                                                      |\n\n```js\nawait call.setMicrophone(false)\nawait call.setCamera(true)\nawait call.leave()\n```\n\n| Getter                          | Notes                                                                                                |\n| ------------------------------- | ---------------------------------------------------------------------------------------------------- |\n| `peers`                         | Everyone, local first                                                                                |\n| `state`                         | Current `CallState`                                                                                  |\n| `leftReason`                    | Null until `state` is `'left'`                                                                       |\n| `isCameraOn` / `isMicrophoneOn` | What is actually live, not what was last requested                                                   |\n| `isScreenSharing`               | Whether you are sharing right now, including after the browser's own \"Stop sharing\"                  |\n| `canShareScreen`                | Whether this browser can capture a screen and the token allows it. Use it to show or hide the button |\n| `canPlayAudio`                  | See below                                                                                            |"
+        },
+        {
+          "heading": "Audio autoplay",
+          "anchor": "audio-autoplay",
+          "text": "With the default `audio: 'auto'`, the SDK plays everyone's audio for you - via\nhidden `<audio>` elements on the web, and through the native stack on React\nNative. You render nothing to hear the call.\n\nBrowsers block autoplay until the person has interacted with the page. When that\nhappens the `audio` event reports `false`:\n\n```js\ncall.on('audio', (canPlay) => {\n  if (!canPlay) showButton('Tap to hear the call', () => call.startAudio())\n})\n```\n\n`startAudio()` **must** be called from a click or tap handler - that is the\ninteraction the browser is waiting for.\n\nWith `audio: 'manual'`, nothing plays until you attach each `peer.microphone`\nyourself. Use it when you need per-person volume or your own routing."
+        },
+        {
+          "heading": "Devices",
+          "anchor": "devices",
+          "text": "```js\nconst mics = await call.listDevices('audioinput')\nawait call.switchDevice('audioinput', mics[0].deviceId)\n```\n\n`listDevices(kind)` takes `'audioinput'`, `'videoinput'` or `'audiooutput'` and\nreturns `{ deviceId, label, kind }[]`. **Labels are empty until permission has\nbeen granted** - so list devices after joining, not before, or build a picker\nthat fills in its labels once the call starts.\n\n`switchDevice` changes the camera, microphone, or (on the web) the speaker."
+        },
+        {
+          "heading": "Data messages",
+          "anchor": "data-messages",
+          "text": "```js\nawait call.sendMessage('👍', { topic: 'reactions' })\nawait call.sendMessage(bytes, { to: ['driver-77'], reliable: false })\n\ncall.on('message', (message) => {\n  if (message.topic === 'reactions') showReaction(message.from, message.text())\n})\n```\n\n| Option     | Default  | Notes                                                             |\n| ---------- | -------- | ----------------------------------------------------------------- |\n| `reliable` | `true`   | Unreliable is for high-rate, droppable data like cursor positions |\n| `topic`    | -        | Your own channel name                                             |\n| `to`       | everyone | Identities to deliver to                                          |\n\nA `CallMessage` carries `from` (the sender's identity, or null when the server\nsent it), `topic`, `payload` (`Uint8Array`) and `text()` to decode it as UTF-8."
+        },
+        {
+          "heading": "Quality profiles",
+          "anchor": "quality-profiles",
+          "text": "A profile is a **ceiling, not a target**. WebRTC's own bandwidth estimator,\nplus simulcast and dynacast, move quality up and down continuously and far\nfaster than application code can react. What is useful for an SDK to decide is\nhow much it is ever allowed to ask for; writing a second bitrate controller on\ntop of the first produces two controllers fighting.\n\n| Profile       | Video            | Audio   | Ceiling   | For                                |\n| ------------- | ---------------- | ------- | --------- | ---------------------------------- |\n| `audio-saver` | none             | 12 kbps | ~12 kbps  | Extremely limited bandwidth        |\n| `low`         | 320×180 @20fps   | 24 kbps | ~184 kbps | Poor mobile internet               |\n| `balanced`    | 640×360 @20fps   | 24 kbps | ~474 kbps | Normal mobile connectivity         |\n| `high`        | 1280×720 @30fps  | 48 kbps | ~1.7 Mbps | Stable broadband                   |\n| `hd`          | 1920×1080 @30fps | 96 kbps | ~3.1 Mbps | High-quality video communication   |\n| `auto`        | up to 1280×720   | 24 kbps | ~1.7 Mbps | Network-adaptive - **the default** |\n\n```js\nconst call = await joinCall({ token, url, quality: 'low' })\nawait call.setQuality('balanced') // mid-call; restarts the camera track\n```\n\n`listQualityProfiles()` returns the whole table as data, for a settings screen."
+        },
+        {
+          "heading": "Screen sharing",
+          "anchor": "screen-sharing",
+          "text": "A shared screen has its own ceiling per profile, because it is a different\nproblem from a face: it is mostly still, so frames are wasted and sharpness is\nnot. Left alone, a browser share would be captured at 1080p30 and sent at up to\n2.5 Mbps whatever the profile - more than many uplinks carry, so the picture\nlags and the microphone sharing that uplink stutters.\n\n| Profile       | Screen share     | Ceiling  |\n| ------------- | ---------------- | -------- |\n| `audio-saver` | 640×360 @3fps    | 200 kbps |\n| `low`         | 1280×720 @5fps   | 400 kbps |\n| `balanced`    | 1280×720 @5fps   | 800 kbps |\n| `high`        | 1280×720 @15fps  | 1.5 Mbps |\n| `hd`          | 1920×1080 @15fps | 2.5 Mbps |\n| `auto`        | 1280×720 @15fps  | 1.5 Mbps |\n\nUnder pressure a share gives up frames before sharpness (`maintain-resolution`),\nso text stays readable and updates a little late rather than smearing. These are\nceilings: the bandwidth estimator still lowers the real bitrate on a poor link,\nbut the ceiling itself is fixed when the call joins and does not move mid-call.\n`low` uses a preset of our own (no LiveKit screen preset is that small); the\nothers are LiveKit's `ScreenSharePresets`. The values are chosen, not measured.\n\n`auto` caps high on purpose. The point of it is to let the estimator choose, so\na low ceiling would defeat it - it publishes the full simulcast ladder and lets\ncongestion control pick a rung. `balanced` caps at 360p instead, which is what\nyou want when the bandwidth bill is yours and you would rather it be\npredictable.\n\nEvery profile publishes Opus with DTX (nothing sent during silence) and\nin-band FEC, and audio never simulcasts. So when the estimator runs short, it\nis video that loses a rung - and past that, `audioFirst` stops video\naltogether rather than let the call go quiet.\n\n**Where the numbers come from.** The resolutions, bitrates and frame rates are\n`VideoPresets` and `AudioPresets` from `livekit-client`, unchanged: they ship\nwith the transport, are what its congestion control is tuned against, and move\nwith it. We chose which preset each profile caps at and which rungs sit\nbeneath it; we did not invent a bitrate ladder we would then have no way to\nre-derive. The ceilings above are arithmetic on those presets, not measured\nthroughput - what a given network actually delivers is always lower."
+        },
+        {
+          "heading": "Connection diagnostics",
+          "anchor": "connection-diagnostics",
+          "text": "The quick answer - which path this call took:\n\n```js\nconst info = await call.getConnectionInfo()\n// { route: 'relay', protocol: 'udp', relayProtocol: 'udp', rttMs: 48 }\n```\n\n| Field           | Notes                                                          |\n| --------------- | -------------------------------------------------------------- |\n| `route`         | `'direct'`, `'stun'`, `'relay'` or `'unknown'`                 |\n| `protocol`      | `'udp'`, `'tcp'` or `'unknown'` - this device to the first hop |\n| `relayProtocol` | For a relay: `'udp'`, `'tcp'`, `'tls'`, or null                |\n| `rttMs`         | Round trip to the media server, or null                        |\n\nJoin with `forceRelay: true` and assert `route === 'relay'` to prove the TURN\nserver works end to end."
+        },
+        {
+          "heading": "The full picture",
+          "anchor": "the-full-picture",
+          "text": "```js\nconst d = await call.getDiagnostics()\n// route, relayProtocol, rttMs, health,\n// audioIn/audioOut:  { kbps, packetLossPercent, jitterMs }\n// videoIn/videoOut:  { kbps, packetLossPercent, jitterMs, width, height, fps }\n// totalInKbps, totalOutKbps, availableOutgoingKbps\n\ncall.sessionStats\n// { connectMs, reconnects, reconnectingMs, lastReconnectMs,\n//   mediaInterruptions, videoSuspensions, endedBecause }\n```\n\n**A field the browser does not report is `null`, never a plausible number.**\nRates are differences, so they need two samples to exist at all: the first\nreading of a call has a route and an RTT and no bitrates. That is correct\nrather than a bug. `availableOutgoingKbps` is Chromium-only, and an estimate\neven there.\n\nPacket loss is computed over the interval between samples, not since the call\nbegan, so a bad patch ten minutes ago stops dragging the current reading down.\n\nNothing here contains an access token, a TURN credential, an API key, or a\ncandidate IP address. The route is a _type_, which is what a support engineer\nneeds, without putting a participant's home address into your logs."
+        },
+        {
+          "heading": "Health",
+          "anchor": "health",
+          "text": "```js\ncall.on('health', (health) => setBadge(health))\ncall.connectionHealth // the latest grade\n```\n\n`'excellent' | 'good' | 'fair' | 'poor' | 'critical' | 'disconnected'`\n\nThe grade follows **audio** - video loss on a congested link is the system\nworking as intended, not a problem to report. The worst of RTT, packet loss and\njitter decides it; averaging them would let 12% loss hide behind a good RTT,\nand a call with 12% loss is unusable whatever its latency.\n\n| Grade       | RTT     | Loss  | Jitter  |\n| ----------- | ------- | ----- | ------- |\n| `excellent` | ≤150 ms | ≤0.5% | ≤20 ms  |\n| `good`      | ≤300 ms | ≤2%   | ≤40 ms  |\n| `fair`      | ≤500 ms | ≤5%   | ≤80 ms  |\n| `poor`      | ≤900 ms | ≤10%  | ≤150 ms |\n| `critical`  | above   | above | above   |\n\nThese are judgement, not measurement, and they are exposed so you can disagree\n\n- pass `healthThresholds` to move them. Their limits are worth knowing: they\n  grade **instantaneous samples**, so one reading says little, and they describe\n  only _this_ leg to the SFU. The other participant's link may be far worse and\n  nothing here can see it."
+        },
+        {
+          "heading": "Pre-call network test",
+          "anchor": "pre-call-network-test",
+          "text": "```js\nimport { testNetwork } from '@duplex-sdk/client'\n\nconst result = await testNetwork({\n  url: 'wss://media.example.com',\n  iceServers, // from your server, with credentials\n  checkDevices: true,\n})\n// { signalling, paths, devices, bestPath, callable, summary }\n```\n\nEach media path is tested by ICE gathering against one candidate type at a\ntime, with a real `RTCPeerConnection`. A relay candidate only exists if the\nbrowser reached the TURN server, got through the NAT and firewall in the way,\nauthenticated, and was granted an allocation - so this is an honest test of\n**reachability**.\n\nIt is **not** a test that media flows end to end. Nothing here proves the far\nside can be reached, and a path reported as available can still fail in a call.\n\n`result.summary` is one sentence naming the thing to fix, written for a support\nticket rather than a developer."
+        },
+        {
+          "heading": "What it deliberately does not report",
+          "anchor": "what-it-deliberately-does-not-report",
+          "text": "- **No packet loss figure.** Measuring loss needs a sustained media stream for\n  several seconds; this test sends none, and a percentage derived from a few\n  STUN exchanges would be noise presented as a measurement.\n- **No bandwidth estimate.** That means saturating the link, which is the\n  opposite of a lightweight pre-call check - and on the metered connections\n  this exists to serve, actively rude.\n- **No ICE/TCP result.** ICE/TCP candidates are advertised by the server, not\n  gathered locally, so a client-side gather can prove nothing about them.\n\n`iceServers` has to come from your backend, because TURN credentials here are\nderived per session and delivered over signalling - there is no static secret\nto hand the browser."
+        },
+        {
+          "heading": "Errors",
+          "anchor": "errors",
+          "text": "One error type, with a code you can branch on. The underlying transport throws a\ndozen classes named after its own internals; you should only have to handle the\nhandful of things that can actually go wrong.\n\n```js\nimport { joinCall, DuplexCallError } from '@duplex-sdk/client'\n\ntry {\n  await joinCall({ token, url })\n} catch (error) {\n  if (error instanceof DuplexCallError) {\n    switch (error.code) {\n      case 'token_rejected':\n        return refreshTokenAndRetry()\n      case 'device_denied':\n        return askForPermission()\n      case 'device_missing':\n        return joinAsListener()\n      case 'connection_failed':\n        return showRetry()\n      case 'unsupported':\n        return showUnsupportedBrowser()\n    }\n  }\n  throw error\n}\n```\n\n| Code                | Means                                               | Do                                |\n| ------------------- | --------------------------------------------------- | --------------------------------- |\n| `token_rejected`    | Expired, for another room, or never valid           | Mint a new token and retry        |\n| `device_denied`     | The person, browser or OS refused camera/microphone | Explain and ask again             |\n| `device_missing`    | No camera or microphone to open                     | Join as a listener                |\n| `connection_failed` | The network would not carry the call                | Offer a retry                     |\n| `unsupported`       | This runtime has no WebRTC                          | See [React Native](#react-native) |\n\n`DuplexCallError` also carries `cause` - the underlying transport error, for\nyour logs.\n\nFailures _after_ joining arrive on the `error` event rather than as a throw:\n\n```js\ncall.on('error', (error) => log.warn({ code: error.code }, error.message))\n```\n\nA refused camera is not a failed call. You are still connected and can still be\nheard - `joinCall` resolves and the camera simply stays off."
+        },
+        {
+          "heading": "React Native",
+          "anchor": "react-native",
+          "text": "Use [`@duplex-sdk/react-native`](/docs/sdks/react-native) for initialization, native audio routes, video rendering, and hooks. Existing integrations that register the media globals themselves can continue using `@duplex-sdk/client`."
+        },
+        {
+          "heading": "Browser lifecycle monitoring",
+          "anchor": "browser-lifecycle-monitoring",
+          "text": "Applications may opt into monitorBrowserCall(call, options) from\n@duplex-sdk/client. Set keepScreenAwake to true for visible calls where the\nuser wants screen wake protection. The monitor releases the lock when the\ndocument is hidden, the call ends, or the returned cleanup function runs. Use\nonVisibilityChange, onNetworkChange and onAudioPlaybackBlocked to update the\ncall interface. A blocked playback callback can show a button that calls\ncall.startAudio() through a user gesture.\n\nThe call still uses the native WebRTC transport recovery. Screen Wake Lock\nis subject to browser and battery policy. A browser can suspend the page or\nmicrophone when the OS locks. Plan to check call state when the page returns.\nA page reload requires fresh join credentials from the application's backend.\nNever store a join token in persistent browser storage to implement recovery.\n\nThe monitor can also notify an application when its local microphone track is\nmuted by the browser, resumes, or ends. Page lifecycle callbacks indicate\nwhether the page came from the browser's back-forward cache. Applications\ncan use these notifications when deciding to resume or ask the user to\nrejoin. The SDK does not persist join credentials."
+        }
+      ]
+    },
+    {
+      "id": "sdk-react",
+      "title": "React components",
+      "url": "/docs/sdks/react",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "React components and a hook, built on [`@duplex-sdk/client`](/docs/sdks/client). The\ncomponents exist so a working call takes ten lines - not so they become the only\nway to build one. When they stop fitting, `useCall` is the same hook they are\nwritten against, so there is no migration.\n\n```bash\nnpm install @duplex-sdk/react\n```\n\nWorks in React DOM and React Native."
+        },
+        {
+          "heading": "A working call",
+          "anchor": "a-working-call",
+          "text": "```jsx\nimport { CallProvider, CallGrid, CallAudio, CallControls } from '@duplex-sdk/react'\nimport '@duplex-sdk/react/styles.css' // optional - style the dpx- classes yourself instead\n\nexport function Call({ token, url }) {\n  return (\n    <CallProvider token={token} url={url} camera microphone>\n      <CallGrid />\n      <CallAudio />\n      <CallControls />\n    </CallProvider>\n  )\n}\n```\n\n**Keep `<CallAudio />` mounted even when no tiles are.** Audio has to keep\nplaying for someone scrolled out of view, and tying it to a visual component is\nhow people go silent."
+        },
+        {
+          "heading": "`useCall`",
+          "anchor": "usecall",
+          "text": "The hook the components are built on, and what you reach for when you want your\nown layout. It owns exactly one thing: the lifecycle of a call and the roster it\nproduces.\n\n```jsx\nconst {\n  peers,\n  me,\n  others,\n  state,\n  leftReason,\n  isCameraOn,\n  isMicrophoneOn,\n  canPlayAudio,\n  audioMode,\n  setCamera,\n  setMicrophone,\n  flipCamera,\n  switchDevice,\n  startAudio,\n  sendMessage,\n  leave,\n  error,\n  call,\n} = useCall({ token, url, camera: true })\n```"
+        },
+        {
+          "heading": "Options",
+          "anchor": "options",
+          "text": "Everything [`CallOptions`](/docs/sdks/client#calloptions) accepts except `token` and\n`url`, which are nullable here, plus two callbacks.\n\n| Option            | Type                   | Default      | Notes                                                    |\n| ----------------- | ---------------------- | ------------ | -------------------------------------------------------- |\n| `token`           | string \\| null         | **required** | **Null holds the hook idle** - useful while you fetch it |\n| `url`             | string \\| null         | **required** |                                                          |\n| `camera`          | boolean                | `false`      |                                                          |\n| `microphone`      | boolean                | `true`       |                                                          |\n| `audio`           | `'auto'` \\| `'manual'` | `'auto'`     |                                                          |\n| `receiveVideo`    | boolean                | `true`       |                                                          |\n| `forceRelay`      | boolean                | `false`      |                                                          |\n| `audioProcessing` | object                 | all on       |                                                          |\n| `onError`         | `(error) => void`      | -            |                                                          |\n| `onMessage`       | `(message) => void`    | -            | Data messages from other participants                    |\n\nPassing `token: null` is the idiomatic way to render the call UI before the\ntoken has arrived - the hook sits in `'idle'` and joins as soon as you have one:\n\n```jsx\nconst { data } = useSWR('/api/call-token', fetcher)\nconst callState = useCall({ token: data?.token ?? null, url: data?.url ?? null, camera: true })\n```"
+        },
+        {
+          "heading": "Result",
+          "anchor": "result",
+          "text": "| Field                                                                            | Type                      | Notes                                                           |\n| -------------------------------------------------------------------------------- | ------------------------- | --------------------------------------------------------------- |\n| `peers`                                                                          | `Peer[]`                  | Everyone, local first                                           |\n| `me`                                                                             | `Peer` \\| null            | You. Null before the call connects                              |\n| `others`                                                                         | `Peer[]`                  | Everyone else - the common case for a grid                      |\n| `state`                                                                          | `CallState` \\| `'idle'`   | `'idle'` while `token` is null                                  |\n| `leftReason`                                                                     | `LeftReason` \\| null      | Why the call ended                                              |\n| `isCameraOn` / `isMicrophoneOn`                                                  | boolean                   | What is actually live, not what was last requested              |\n| `isScreenSharing`                                                                | boolean                   | Whether you are sharing your screen                             |\n| `canPlayAudio`                                                                   | boolean                   | False while the browser is blocking autoplay                    |\n| `audioMode`                                                                      | `'auto'` \\| `'manual'`    |                                                                 |\n| `setCamera` / `setMicrophone` / `setScreenShare` / `flipCamera` / `switchDevice` | functions                 | **These never reject** - failures land in `error` and `onError` |\n| `startAudio`                                                                     | function                  | Call from a click or tap                                        |\n| `sendMessage`                                                                    | function                  |                                                                 |\n| `leave`                                                                          | function                  |                                                                 |\n| `error`                                                                          | `DuplexCallError` \\| null | Most recent error                                               |\n| `call`                                                                           | `DuplexCall` \\| null      | The underlying call, for anything the hook does not wrap        |\n\nThe control functions never reject, so `onClick={() => setMicrophone(false)}`\ncannot produce an unhandled rejection. Watch `error` instead."
+        },
+        {
+          "heading": "Components",
+          "anchor": "components",
+          "text": "Every component is thin, unopinionated about layout, and takes `className`."
+        },
+        {
+          "heading": "`<CallProvider>`",
+          "anchor": "callprovider",
+          "text": "Takes every `useCall` option plus `children`, runs the call, and publishes the\nresult on context. Everything else must be rendered inside it."
+        },
+        {
+          "heading": "`<CallGrid>`",
+          "anchor": "callgrid",
+          "text": "Renders a `<VideoTile>` per peer.\n\n| Prop         | Notes                                              |\n| ------------ | -------------------------------------------------- |\n| `className`  | Added to `dpx-grid`                                |\n| `renderPeer` | `(peer) => ReactNode` - override the tile entirely |\n\n```jsx\n<CallGrid renderPeer={(peer) => <MyTile key={peer.identity} peer={peer} />} />\n```"
+        },
+        {
+          "heading": "`<VideoTile>`",
+          "anchor": "videotile",
+          "text": "| Prop          | Default               | Notes                           |\n| ------------- | --------------------- | ------------------------------- |\n| `peer`        | **required**          |                                 |\n| `className`   |                       | Added to `dpx-tile`             |\n| `placeholder` | the person's initials | Rendered when the camera is off |\n| `showName`    | `true`                |                                 |\n\nGets `dpx-tile--speaking` while that peer is talking."
+        },
+        {
+          "heading": "`<CallAudio>` and `<PeerAudio>`",
+          "anchor": "callaudio-and-peeraudio",
+          "text": "`<CallAudio />` plays every remote participant. `<PeerAudio peer={peer} />`\nplays one, for per-person routing.\n\nNeither renders anything visible. With the default `audio: 'auto'` the SDK\nalready plays remote audio, so these matter when you are using\n`audio: 'manual'` - and `<CallAudio />` is still the safe thing to mount, since\nit guarantees audio survives a tile unmounting."
+        },
+        {
+          "heading": "Controls",
+          "anchor": "controls",
+          "text": "| Component                | Default label                |\n| ------------------------ | ---------------------------- |\n| `<MicrophoneButton>`     | `Mute` / `Unmute`            |\n| `<CameraButton>`         | `Stop video` / `Start video` |\n| `<FlipCameraButton>`     | `Flip camera`                |\n| `<LeaveButton onLeave?>` | `Leave`                      |\n| `<StartAudioButton>`     | `Tap to hear the call`       |\n\nEach takes `className` and `children`; `children` replaces the label.\n\n```jsx\n<MicrophoneButton>\n  <MicIcon />\n</MicrophoneButton>\n```\n\n`<CallControls onLeave?>` renders the usual set together in a `dpx-controls`\nwrapper.\n\n`<StartAudioButton>` renders **only when the browser is blocking autoplay**, so\nyou can leave it mounted permanently and it appears exactly when it is needed."
+        },
+        {
+          "heading": "`useCallContext()`",
+          "anchor": "usecallcontext",
+          "text": "The `useCall` result from the nearest `<CallProvider>`. Throws outside one.\n\n```jsx\nfunction ParticipantCount() {\n  const { peers } = useCallContext()\n  return <span>{peers.length} on the call</span>\n}\n```"
+        },
+        {
+          "heading": "Styling",
+          "anchor": "styling",
+          "text": "Import `@duplex-sdk/react/styles.css` for the default look, or leave it out and\nstyle the class names yourself:\n\n| Class                | On                                   |\n| -------------------- | ------------------------------------ |\n| `dpx-grid`           | `<CallGrid>`                         |\n| `dpx-tile`           | `<VideoTile>`                        |\n| `dpx-tile--speaking` | A tile whose peer is talking         |\n| `dpx-controls`       | `<CallControls>`                     |\n| `dpx-btn`            | Every control button                 |\n| `dpx-btn--off`       | A muted microphone or stopped camera |\n| `dpx-btn--leave`     | `<LeaveButton>`                      |\n| `dpx-btn--audio`     | `<StartAudioButton>`                 |"
+        },
+        {
+          "heading": "Dropping down",
+          "anchor": "dropping-down",
+          "text": "The components and the hook are the same call. Replacing `<CallGrid>` with your\nown markup changes nothing else:\n\n```jsx\nfunction Call({ token, url }) {\n  const { others, me, isMicrophoneOn, setMicrophone, leave } = useCall({\n    token,\n    url,\n    camera: true,\n  })\n\n  return (\n    <div className=\"my-layout\">\n      {others.map((peer) => (\n        <MyTile key={peer.identity} peer={peer} />\n      ))}\n      {me && <MySelfView peer={me} />}\n\n      <button onClick={() => setMicrophone(!isMicrophoneOn)}>\n        {isMicrophoneOn ? 'Mute' : 'Unmute'}\n      </button>\n      <button onClick={leave}>Leave</button>\n    </div>\n  )\n}\n```\n\nWhen you write your own tile, attach tracks with an effect keyed on the\n**track**, not the peer - see\n[showing people](/docs/sdks/client#showing-people) for why that matters."
+        }
+      ]
+    },
+    {
+      "id": "sdk-react-native",
+      "title": "React Native",
+      "url": "/docs/sdks/react-native",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "Add voice and video rooms to an Expo app on Android or iOS. The SDK handles the room connection, microphone and camera controls, audio output selection, and connection diagnostics. Use `DuplexVideoView` for video and build the rest of the interface in React Native."
+        },
+        {
+          "heading": "Installation",
+          "anchor": "installation",
+          "text": "```bash\nnpm install @duplex-sdk/react-native\n```\n\nThis release targets Expo SDK 55, React 19.2.0, and React Native 0.83.10 or a later patch in the 0.83 series. It includes the libraries it uses for media. Use a native development build for testing. Expo Go does not contain the required native modules."
+        },
+        {
+          "heading": "Configure and build your app",
+          "anchor": "configure-and-build-your-app",
+          "text": "Add the __BRAND__ plugin to the `expo.plugins` array in your Expo config. Keep the other plugins your app uses.\n\n```json\n{\n  \"expo\": {\n    \"plugins\": [\n      [\n        \"@duplex-sdk/react-native\",\n        {\n          \"microphonePermission\": \"Allow microphone access so others can hear you on calls.\",\n          \"cameraPermission\": \"Allow camera access so you can share video on calls.\"\n        }\n      ]\n    ]\n  }\n}\n```\n\nCustomize the messages to explain how your app uses the microphone and camera. Use `enableVideo: false` for an audio-only app that does not need the camera permission from this plugin. The `enableBackgroundAudio` option enables the iOS background audio mode. Set `enableScreenShare: true` to configure the Android screen-sharing service. Sharing the whole device screen on iOS requires a ReplayKit broadcast extension in your app.\n\nApply the config and rebuild the native app whenever you install the SDK or change plugin options. To generate the native project and build it locally for Android, run these commands.\n\n```bash\nnpx expo prebuild\nnpx expo run:android\n```\n\nOn macOS with Xcode installed, use `npx expo run:ios` for iOS. If you use an Expo development client, add the SDK 55 version with `npm install expo-dev-client@~55.0.41` and rebuild."
+        },
+        {
+          "heading": "Get credentials from your backend",
+          "anchor": "get-credentials-from-your-backend",
+          "text": "Your backend creates a room, checks access, and gives each authorized person their own short-lived join token. Use [`@duplex-sdk/server`](/docs/sdks/server) for those requests. Send the mobile app the `token` and media `url` from the same token response. Keep the project API key on the server."
+        },
+        {
+          "heading": "Join a room and show video",
+          "anchor": "join-a-room-and-show-video",
+          "text": "Render the screen below when the user has chosen to join and your backend has returned credentials. This example starts with both the camera and microphone off, displays the first remote participant, and gives the user a microphone button.\n\n```tsx\nimport { useState } from 'react'\nimport { Button, Text, View } from 'react-native'\nimport { DuplexVideoView, useCall } from '@duplex-sdk/react-native'\n\nexport function RoomScreen({ token, url }: { token: string; url: string }) {\n  const room = useCall({ token, url, microphone: false, camera: false })\n  const [controlError, setControlError] = useState<string | null>(null)\n  const remote = room.participants.find((participant) => !participant.isLocal)\n\n  async function runControl(action: () => Promise<void>) {\n    setControlError(null)\n    try {\n      await action()\n    } catch (error) {\n      setControlError(error instanceof Error ? error.message : 'Call control failed.')\n    }\n  }\n\n  return (\n    <View>\n      <Text accessibilityLiveRegion=\"polite\">\n        {controlError ?? room.error?.message ?? room.state}\n      </Text>\n      {remote?.camera ? (\n        <DuplexVideoView track={remote.camera} resizeMode=\"cover\" style={{ height: 240 }} />\n      ) : (\n        <Text>{remote ? 'Camera is off or unavailable.' : 'Waiting for someone to join…'}</Text>\n      )}\n      <Button\n        title={room.isMicrophoneOn ? 'Mute' : 'Unmute'}\n        disabled={room.state !== 'connected'}\n        onPress={() => void runControl(() => room.setMicrophone(!room.isMicrophoneOn))}\n      />\n      <Button title=\"Leave call\" onPress={() => void runControl(room.leave)} />\n    </View>\n  )\n}\n```\n\nUse `setCamera(true)` from a video button when the user chooses to turn on the camera. For a local preview, render the local participant's camera with the `mirror` prop. Use `resizeMode=\"contain\"` when you want to show the entire frame. The hook leaves when the screen unmounts. Set `enabled: false` while your screen waits for credentials."
+        },
+        {
+          "heading": "Use the SDK outside a React hook",
+          "anchor": "use-the-sdk-outside-a-react-hook",
+          "text": "Use `joinCall()` if your app manages the call outside a React component. __BRAND__ initializes its media engine the first time you join. Call `initializeDuplex()` earlier if you want to initialize it at a specific point in your app.\n\n```ts\nimport { initializeDuplex, joinCall, type NativeCallOptions } from '@duplex-sdk/react-native'\n\nexport async function openVoiceRoom(credentials: Pick<NativeCallOptions, 'token' | 'url'>) {\n  initializeDuplex({ audioSession: 'managed' })\n  return joinCall({ ...credentials, microphone: true, camera: false, receiveVideo: false })\n}\n```\n\nFor an imperative call, call `await call.leave()` when the user leaves. Use `call.peers` for the current participants and `call.on('peers', listener)` for updates. The listener registration returns a function that removes it. If you already have a call object, you can pass it to `useCallState(call)` to display its state in React.\n\nPass `callId` and `recovery.getToken` to opt in to fresh-token recovery. Your backend must authorize an active session and issue a token for the same room and participant. The same native call and audio session stay in use through recovery. `call.on('connection', handler)` exposes both retry stages, and `call.mediaDiagnostics` reports track state and available startup and microphone metrics. Background execution and accessory routing remain subject to the device's operating system."
+        },
+        {
+          "heading": "Control media and audio output",
+          "anchor": "control-media-and-audio-output",
+          "text": "| Action                                               | Call methods                                                              |\n| ---------------------------------------------------- | ------------------------------------------------------------------------- |\n| Share or stop sharing a microphone or camera         | `setMicrophone()`, `setCamera()`                                          |\n| Switch between cameras                               | `switchCamera()`                                                          |\n| Choose audio output in managed mode                  | `getAvailableAudioDevices()`, `setAudioDevice(id)`, `setSpeakerEnabled()` |\n| Open the iOS audio route picker                      | `showAudioRoutePicker()`                                                  |\n| Control incoming video or screen sharing             | `setParticipantVideo(identity, enabled)`, `setScreenShare(enabled)`       |\n| Change the quality ceiling or inspect the connection | `setQuality()`, `getDiagnostics()`, `getConnectionInfo()`                 |\n\nOn Android, the list of audio outputs depends on the device and connected accessories. Read the list again when the user opens the audio menu. On iOS, use the system route picker for routes such as Bluetooth. Handle permission failures with a message that explains how to enable the microphone or camera in system settings.\n\nUse managed audio for ordinary media rooms. If you use [`@duplex-sdk/telcom-adapter`](/docs/sdks/telcom-adapter), let that adapter initialize __BRAND__ and manage audio. Choose the audio owner before the first call. A process that has initialized __BRAND__ with one audio owner must keep using that mode."
+        },
+        {
+          "heading": "Troubleshooting",
+          "anchor": "troubleshooting",
+          "text": "If the app cannot load native media, check that the plugin is registered and that you are running a new native build with the SDK installed. For `token_rejected`, ask your backend for fresh credentials. For connection problems, call `testNetwork({ url })` before joining or `getDiagnostics()` during the call. The pre-call test checks reachability and connection candidates. Use real calls on your target devices and networks to verify end-to-end media."
+        }
+      ]
+    },
+    {
+      "id": "sdk-telcom-adapter",
+      "title": "System calling",
+      "url": "/docs/sdks/telcom-adapter",
+      "sections": [
+        {
+          "heading": "",
+          "anchor": "",
+          "text": "Add one-to-one system calling to an Expo app that uses __BRAND__. The adapter connects your app's invitations and __BRAND__ media rooms to CallKit on iOS and Android Telecom. It handles system actions such as answering and ending a call. Your backend decides who is calling, who can answer, and when to issue media credentials.\n\nFor ordinary rooms or group calls, use [`@duplex-sdk/react-native`](/docs/sdks/react-native)."
+        },
+        {
+          "heading": "Installation",
+          "anchor": "installation",
+          "text": "```bash\nnpm install @duplex-sdk/react-native @duplex-sdk/telcom-adapter\n```\n\nUse Expo SDK 55, React 19.2.0, and React Native 0.83.10 or a later patch in the 0.83 series. The native module requires iOS 16 or later or Android API 26 or later. Use a native development build on a physical device to test system calling. Expo Go does not contain the native modules this package requires."
+        },
+        {
+          "heading": "Configure and build your app",
+          "anchor": "configure-and-build-your-app",
+          "text": "Add both packages to the `expo.plugins` array in your Expo config.\n\n```json\n{\n  \"expo\": {\n    \"plugins\": [\n      \"@duplex-sdk/react-native\",\n      [\n        \"@duplex-sdk/telcom-adapter\",\n        {\n          \"supportsVideo\": true,\n          \"includesCallsInRecents\": false,\n          \"enableVoIPPush\": false\n        }\n      ]\n    ]\n  }\n}\n```\n\nSet `supportsVideo` to match the kinds of calls your app offers. On iOS, `includesCallsInRecents` controls whether CallKit can show calls in the system Recents list. The incoming, outgoing, and answer fulfillment timeouts default to 45, 60, and 30 seconds. Set `incomingCallTimeout`, `outgoingCallTimeout`, or `fulfillAnswerCallTimeout` if you need a different value. Keep the incoming timeout consistent with how long your backend accepts an invitation.\n\nRun `npx expo prebuild` to apply the configuration. Rebuild with `npx expo run:android` or, on macOS with Xcode, `npx expo run:ios`. If you change the plugin options, apply the configuration and rebuild again.\n\nLet the adapter initialize __BRAND__ so the operating system can manage call audio. Initialize it before any other code in your app starts a __BRAND__ call in managed audio mode."
+        },
+        {
+          "heading": "Connect your backend",
+          "anchor": "connect-your-backend",
+          "text": "You can use your own HTTP endpoints and realtime service. The adapter calls the functions you pass when you create it. The route names below are examples from the __BRAND__ calling backend. Your application can use different paths.\n\n| Backend functions                      | What your app should do                                                                                                  |\n| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |\n| `createCall`, `getCall`                | Create an invitation for the authorized caller and recipient, or return an invitation the current user is allowed to see |\n| `acceptCall`                           | Confirm that this user can answer, check that the invitation is still open, and return the updated invitation            |\n| `getCredentials`                       | Return the media `token` and `url` for the authorized user after the call is accepted                                    |\n| `declineCall`, `cancelCall`, `endCall` | Record the decision and notify the other participant. Handle retries without applying the same action twice              |\n| `subscribeToCall`                      | Send updated invitation records to the listener and return a function that stops the subscription                        |\n| `getIncomingCall`                      | Optionally find a pending incoming invitation for the signed-in user when the app reconciles                             |\n| `registerDevice`, `unregisterDevice`   | Store or remove the current installation's push registration when push is enabled                                        |\n\nA `CallInvitation` contains your backend's call ID, a separate event ID, caller and recipient records, the call type, its state, and start and expiry timestamps. Return ISO 8601 strings for the timestamps. Use the backend call ID for the API and keep it stable as state changes. Have your backend reject an expired or cancelled invitation and decide which device wins if a recipient answers on two devices. Use [`@duplex-sdk/server`](/docs/sdks/server) from the backend to create media rooms and issue tokens.\n\nThe following example connects the adapter to an authenticated request helper and a call subscription supplied by your app. The request helper should send your normal session credentials, reject failed HTTP responses, and handle endpoints that return an empty response.\n\n```ts\nimport {\n  createTelcomAdapter,\n  type CallInvitation,\n  type TelcomBackend,\n} from '@duplex-sdk/telcom-adapter'\n\ntype Options = {\n  request: <T>(path: string, method?: 'GET' | 'POST' | 'DELETE', body?: unknown) => Promise<T>\n  subscribe: TelcomBackend['subscribeToCall']\n  userId: string\n  deviceId: string\n  enableVoIPPush?: boolean\n}\n\nexport function createCalling({\n  request,\n  subscribe,\n  userId,\n  deviceId,\n  enableVoIPPush = false,\n}: Options) {\n  const path = (id: string) => '/calls/' + encodeURIComponent(id)\n\n  return createTelcomAdapter({\n    deviceId,\n    enableVoIPPush,\n    createCall: (body) => request('/calls', 'POST', body),\n    getCall: (id) => request(path(id)),\n    acceptCall: (id) => request(path(id) + '/answer', 'POST'),\n    getCredentials: (id) => request(path(id) + '/token', 'POST'),\n    declineCall: (id) => request<void>(path(id) + '/decline', 'POST'),\n    cancelCall: (id) => request<void>(path(id) + '/cancel', 'POST'),\n    endCall: (id) => request<void>(path(id) + '/end', 'POST'),\n    subscribeToCall: subscribe,\n    async getIncomingCall() {\n      const call = await request<CallInvitation | null>('/calls/active')\n      return call?.recipient.id === userId && call.state === 'ringing' ? call : null\n    },\n    registerDevice: (device) => request<void>('/devices/voip', 'POST', device),\n    unregisterDevice: (id) => request<void>('/devices/voip/' + encodeURIComponent(id), 'DELETE'),\n  })\n}\n```\n\nCreate one adapter after restoring or starting the signed-in session, then call `await calling.initialize()`. Keep the same instance while that session lasts. When you sign out, call `await calling.unregisterDevice()` if you registered for push, and `await calling.dispose()` to release listeners and end the active call. Use `calling.reconcile()` to fetch the current call state after restoring your app's connection to the backend. [Example backend with HTTP and event-stream endpoints](https://github.com/majortyga/duplex-sdk/tree/main/examples/calling-backend)"
+        },
+        {
+          "heading": "Start, answer, or end a call",
+          "anchor": "start-answer-or-end-a-call",
+          "text": "Call `startCall({ recipientId, type: 'audio' })` for a voice call or set `type: 'video'` for a video call. Use a stable `requestId` if you need to repeat the same call request safely and your backend supports that behavior. The adapter saves the active call state and responds to actions from the system's call screen. You can also add your own in-app controls.\n\n```tsx\nimport { Alert, Button, Text, View } from 'react-native'\nimport { type TelcomAdapter, useTelcomCall } from '@duplex-sdk/telcom-adapter'\n\nexport function CallControls({\n  calling,\n  recipientId,\n}: {\n  calling: TelcomAdapter\n  recipientId: string\n}) {\n  const call = useTelcomCall(calling)\n\n  function run(action: () => Promise<unknown>) {\n    void action().catch((error: unknown) => {\n      const message = error instanceof Error ? error.message : 'Try again.'\n      Alert.alert('Call action failed', message)\n    })\n  }\n\n  if (call.state === 'incoming') {\n    return (\n      <View>\n        <Text>{call.caller?.displayName ?? 'Incoming call'}</Text>\n        <Button title=\"Answer\" onPress={() => run(() => call.answer())} />\n        <Button title=\"Decline\" onPress={() => run(call.decline)} />\n      </View>\n    )\n  }\n\n  if (calling.getActiveCall() && call.state !== 'ending') {\n    return (\n      <View>\n        <Text>{call.error ?? call.state}</Text>\n        {call.state === 'connected' && (\n          <Button title={call.isMuted ? 'Unmute' : 'Mute'} onPress={() => run(call.toggleMute)} />\n        )}\n        <Button title=\"End call\" onPress={() => run(call.hangUp)} />\n      </View>\n    )\n  }\n\n  return (\n    <View>\n      <Text>{call.error ?? call.state}</Text>\n      <Button\n        title=\"Start voice call\"\n        disabled={call.state === 'ending'}\n        onPress={() => run(() => calling.startCall({ recipientId, type: 'audio' }))}\n      />\n    </View>\n  )\n}\n```\n\nThe in-app `answer()` defaults to leaving the camera off. For a video invitation, use `answer({ camera: true })` when the user chooses to share video. Read `participants` from the hook and pass a participant's camera to `DuplexVideoView` from `@duplex-sdk/react-native`. Use `currentAudioDevice` to show the selected output, `toggleSpeaker()` to change speaker mode, and `showAudioRoutePicker()` on iOS. On Android, switching away from the speaker lets Telecom choose an available route."
+        },
+        {
+          "heading": "Receive calls with push notifications",
+          "anchor": "receive-calls-with-push-notifications",
+          "text": "After the basic call flow works, set `enableVoIPPush: true` in both your plugin options and adapter configuration, then rebuild. Keep a stable ID for each installed copy of your app. When the system provides a token, the adapter calls `registerDevice` with that ID, the token, and its transport type. Associate the registration with the authenticated user on your backend and remove it when the user signs out.\n\n- **iOS** uses APNs VoIP push. Configure Push Notifications for your bundle identifier and match the delivery environment to the signed app. Send to the bundle identifier with `.voip` appended as the APNs topic. Include the invitation under `incomingCall` in the payload.\n- **Android** uses Firebase Cloud Messaging. Configure the matching Firebase Android app and include its `google-services.json` in your native build setup. The data message uses `messageType` and a JSON string under the corresponding `incomingCall` or `callEnded` key. Request notification permission where required.\n\nKeep APNs signing keys and Firebase service credentials on the backend. A push carries invitation details. The app retrieves media credentials from your authenticated backend after acceptance. Test foreground, background, and locked-device calling on your target devices. Force-stop and force-quit behavior depends on the operating system. [Push payloads and platform setup](https://github.com/majortyga/duplex-sdk/blob/main/docs/integrations/telcom.md)"
+        }
+      ]
+    }
+  ]
+}

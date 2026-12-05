@@ -114,6 +114,10 @@ export interface Recording {
   started_at: string | null
   ended_at: string | null
   created_at: string
+  /** Set once the file is permanently gone. The record itself is kept. */
+  deleted_at: string | null
+  /** `customer`: deleted by you. `retention`: aged out of our storage by the platform's policy. */
+  deleted_by: 'customer' | 'retention' | null
 }
 
 export interface RecordingDownload {

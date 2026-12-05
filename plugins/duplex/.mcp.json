@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "duplex": {
+      "command": "npx",
+      "args": ["-y", "@duplex-sdk/mcp"],
+      "env": {
+        "DUPLEX_API_KEY": "${DUPLEX_API_KEY:-}",
+        "DUPLEX_API_URL": "${DUPLEX_API_URL:-https://api.duplex.ng}",
+        "DUPLEX_MCP_READ_ONLY": "${DUPLEX_MCP_READ_ONLY:-}",
+        "DUPLEX_MCP_ALLOW_DESTRUCTIVE": "${DUPLEX_MCP_ALLOW_DESTRUCTIVE:-}"
+      }
+    }
+  }
+}
