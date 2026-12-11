@@ -35,6 +35,30 @@
 
 import { AudioPresets, ScreenSharePresets, VideoPreset, VideoPresets } from 'livekit-client'
 
+/**
+ * Opus speech bitrates for links that cannot carry more.
+ *
+ * Wideband Opus speech is intelligible at 16 kbps and clean at 24; below 16 the
+ * encoder falls back to narrowband and consonants start to smear, which is why
+ * 16 is the floor rather than the 12 kbps `AudioPresets.telephone` ships with.
+ * At 20 ms packets the IP, UDP and RTP headers alone add about 16 kbps, as much
+ * as the audio itself, so at these sizes redundancy (`redundantAudio`) is off:
+ * sending every frame twice would double a stream that is already mostly overhead.
+ */
+export const OPUS_SPEECH_16K = { maxBitrate: 16_000 } as const
+export const OPUS_SPEECH_24K = { maxBitrate: 24_000 } as const
+
+/** The lowest audio bitrate the SDK will ever configure, in kbps. */
+export const MIN_AUDIO_KBPS = 16
+/** The highest an application may ask for, in kbps. Past this Opus gains nothing for speech. */
+export const MAX_AUDIO_KBPS = 128
+
+/** An audio bitrate in kbps, forced into the range Opus is useful in. */
+export function clampAudioKbps(kbps: number): number {
+  if (!Number.isFinite(kbps)) return MIN_AUDIO_KBPS
+  return Math.min(MAX_AUDIO_KBPS, Math.max(MIN_AUDIO_KBPS, Math.round(kbps)))
+}
+
 export type MediaQualityProfile = 'audio-saver' | 'low' | 'balanced' | 'high' | 'hd' | 'auto'
 
 export interface QualityProfileShape {
@@ -49,6 +73,12 @@ export interface QualityProfileShape {
    */
   readonly simulcastLayers: readonly VideoPreset[]
   readonly audio: { readonly maxBitrate: number }
+  /**
+   * Send each audio frame twice (RED), so one lost packet costs nothing. It
+   * roughly doubles the audio bitrate, so it is off where audio is already
+   * squeezed and the link is the problem rather than the loss.
+   */
+  readonly redundantAudio: boolean
   /**
    * The most a shared screen is ever captured and sent at.
    *
@@ -85,10 +115,11 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     intendedFor: 'Extremely limited bandwidth - audio only, and no video is downloaded either',
     video: null,
     simulcastLayers: [],
-    audio: AudioPresets.telephone,
+    audio: OPUS_SPEECH_16K,
+    redundantAudio: false,
     receiveVideo: false,
     degradationPreference: 'balanced',
-    approximateSendKbps: 12,
+    approximateSendKbps: 16,
     screenShare: ScreenSharePresets.h360fps3,
   },
   low: {
@@ -96,7 +127,8 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     intendedFor: 'Poor mobile internet',
     video: VideoPresets.h180,
     simulcastLayers: [VideoPresets.h90],
-    audio: AudioPresets.speech,
+    audio: OPUS_SPEECH_24K,
+    redundantAudio: false,
     receiveVideo: true,
     degradationPreference: 'balanced',
     approximateSendKbps: 184,
@@ -108,6 +140,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     video: VideoPresets.h360,
     simulcastLayers: [VideoPresets.h90, VideoPresets.h180],
     audio: AudioPresets.speech,
+    redundantAudio: true,
     receiveVideo: true,
     degradationPreference: 'balanced',
     approximateSendKbps: 474,
@@ -119,6 +152,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     video: VideoPresets.h720,
     simulcastLayers: [VideoPresets.h180, VideoPresets.h360],
     audio: AudioPresets.music,
+    redundantAudio: true,
     receiveVideo: true,
     degradationPreference: 'balanced',
     approximateSendKbps: 1748,
@@ -130,6 +164,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     video: VideoPresets.h1080,
     simulcastLayers: [VideoPresets.h360, VideoPresets.h540],
     audio: AudioPresets.musicHighQuality,
+    redundantAudio: true,
     receiveVideo: true,
     degradationPreference: 'balanced',
     approximateSendKbps: 3096,
@@ -141,6 +176,7 @@ export const QUALITY_PROFILES: Record<MediaQualityProfile, QualityProfileShape> 
     video: VideoPresets.h720,
     simulcastLayers: [VideoPresets.h180, VideoPresets.h360],
     audio: AudioPresets.speech,
+    redundantAudio: true,
     receiveVideo: true,
     degradationPreference: 'balanced',
     approximateSendKbps: 1724,

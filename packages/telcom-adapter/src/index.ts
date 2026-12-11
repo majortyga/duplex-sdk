@@ -10,6 +10,7 @@ import { createAdapter, type NativeDriver } from './adapter.js'
 import type { TelcomBackend } from './types.js'
 
 export type * from './types.js'
+export { createServiceRouter, type ServiceRouterOptions } from './router.js'
 export type { TelcomAdapter } from './adapter.js'
 export { useTelcomCall } from './useTelcomCall.js'
 
@@ -99,8 +100,13 @@ export function createTelcomAdapter(backend: TelcomBackend) {
     async currentIncoming() {
       const session = await calls().getActiveCallSession()
       const serverCallId = session?.incomingCallEvent?.serverCallId
+      const service = session?.incomingCallEvent?.metadata?.['service']
       return session !== null && serverCallId !== undefined
-        ? { id: session.id, serverCallId }
+        ? {
+            id: session.id,
+            serverCallId,
+            ...(typeof service === 'string' ? { service } : {}),
+          }
         : null
     },
     start(invitation) {

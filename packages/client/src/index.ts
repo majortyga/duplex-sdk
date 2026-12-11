@@ -41,6 +41,9 @@ export {
 } from './diagnostics.js'
 export {
   DEFAULT_QUALITY_PROFILE,
+  MAX_AUDIO_KBPS,
+  MIN_AUDIO_KBPS,
+  clampAudioKbps,
   describeQualityProfile,
   listQualityProfiles,
   QUALITY_PROFILES,

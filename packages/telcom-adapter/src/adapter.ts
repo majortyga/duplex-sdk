@@ -13,6 +13,8 @@ type EndReason = 'failed' | 'remoteEnded' | 'unanswered' | 'answeredElsewhere'
 export interface NativeEvent {
   id: string
   serverCallId?: string
+  /** `metadata.service` of the push that rang this call. */
+  service?: string
   requestId?: string
   muted?: boolean
 }
@@ -304,7 +306,10 @@ export function createAdapter(backend: TelcomBackend, native: NativeDriver) {
     if (pending !== undefined) return pending
     const recovered = Promise.resolve()
       .then(async () => {
-        const invitation = await backend.getCall(serverCallId)
+        const invitation =
+          event.service === undefined
+            ? await backend.getCall(serverCallId)
+            : await backend.getCall(serverCallId, { service: event.service })
         if (active?.nativeId === id) return active
         if (
           disposed ||

@@ -7,6 +7,7 @@ const {
   withXcodeProject,
 } = require('expo/config-plugins')
 const telecom = require('expo-callkit-telecom/app.plugin.js')
+const { withPrivacyManifest, withoutCameraPermission } = require('./privacy-manifest.cjs')
 const { name, version } = require('./package.json')
 
 function withTelcom(config, options = {}) {
@@ -18,11 +19,13 @@ function withTelcom(config, options = {}) {
     outgoingCallTimeout = 60,
     fulfillAnswerCallTimeout = 30,
     androidEventReceiver,
+    privacyManifest = true,
   } = options
   for (const [key, value] of Object.entries({
     supportsVideo,
     includesCallsInRecents,
     enableVoIPPush,
+    privacyManifest,
   })) {
     if (typeof value !== 'boolean') throw new TypeError(`Telcom ${key} must be a boolean.`)
   }
@@ -53,6 +56,9 @@ function withTelcom(config, options = {}) {
       return next
     })
   }
+  // Audio-only apps should not ship a camera permission they never use.
+  if (options.supportsVideo === false) config = withoutCameraPermission(config)
+  if (privacyManifest) config = withPrivacyManifest(config)
   config = withGradleProperties(config, (next) => {
     const key = 'android.minSdkVersion'
     const property = next.modResults.find((entry) => entry.type === 'property' && entry.key === key)

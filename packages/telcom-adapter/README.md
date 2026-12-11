@@ -175,6 +175,18 @@ After the basic call flow works, set `enableVoIPPush: true` in both your plugin 
 
 Keep APNs signing keys and Firebase service credentials on the backend. A push carries invitation details. The app retrieves media credentials from your authenticated backend after acceptance. Test foreground, background, and locked-device calling on your target devices. Force-stop and force-quit behavior depends on the operating system. [Push payloads and platform setup](https://github.com/majortyga/duplex-sdk/blob/main/docs/integrations/telcom.md)
 
+## App Store and Google Play requirements
+
+The store declarations belong to your app: you answer App Store Connect's privacy questions and Google Play's Data safety form, and you are the only one who knows everything your app collects. The adapter's plugin sets up the parts it can, and this section lists what is left. None of it is a promise of approval.
+
+**iOS privacy manifest.** Apple requires a `PrivacyInfo.xcprivacy`. By default the plugin merges two declarations into yours at prebuild: _Device ID_ (the push token and installation ID registered with your backend) and _User ID_ (the ID sent so a call reaches the right person), both linked to the user, used for app functionality, and not for tracking. It declares no required-reason API, because neither this package nor the native calling module calls one. Set `privacyManifest: false` if you manage the file yourself. Add what the plugin cannot know: recorded call audio is _Audio Data_, for example. Run **Product → Archive → Generate Privacy Report** in Xcode to see the combined result with your other SDKs.
+
+**iOS rules for calls.** Every VoIP push must be reported to CallKit, and VoIP pushes are only for calls. Do not send one for anything else, and do not use one to hang up another phone. Keep a camera usage string in your Info.plist even for audio-only apps if App Store Connect reports a missing purpose string (ITMS-90683), because the WebRTC framework references the camera API. Ask for the microphone when a call is first placed or answered.
+
+**Android permissions.** The native module declares `MANAGE_OWN_CALLS`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `CAMERA`, `POST_NOTIFICATIONS`, `USE_FULL_SCREEN_INTENT`, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_PHONE_CALL`. With `supportsVideo: false` the plugin removes `CAMERA`, so an audio-only app does not ship a permission it never uses. In Play Console, complete the _Foreground service_ declaration for the phone-call type and the _Full-screen intent_ declaration, which Google limits to apps whose core feature is calling or alarms, and describe both in your Data safety answers. Request `POST_NOTIFICATIONS` at a moment that makes sense to the user on Android 13 and later.
+
+**Disclose in your privacy policy** that you process push tokens, user identifiers and call metadata, and call audio if you record. Delete device registrations on sign-out and on account deletion.
+
 ## Documentation and license
 
 [Telcom integration guide](https://github.com/majortyga/duplex-sdk/blob/main/docs/integrations/telcom.md) · [Expo calling example](https://github.com/majortyga/duplex-sdk/tree/main/examples/expo-calling) · [MIT license](https://github.com/majortyga/duplex-sdk/blob/main/LICENSE)

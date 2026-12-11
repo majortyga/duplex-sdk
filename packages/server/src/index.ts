@@ -1,22 +1,39 @@
 import { HttpClient, type ClientOptions, type RequestOptions } from './http.js'
 import type {
+  Call,
+  CallActor,
+  CallCredentials,
+  CreateCallParams,
+  CreateMobileAppParams,
+  CreatePushCredentialParams,
   CreateRoomParams,
   CreateTokenParams,
   CreateWebhookEndpointParams,
   Deleted,
+  Device,
+  DeviceRemoval,
   DownloadUrlParams,
   List,
+  ListCallsParams,
+  ListDevicesParams,
   ListDeliveriesParams,
   ListRecordingsParams,
   ListRoomsParams,
+  MobileApp,
   Participant,
+  PushCredential,
+  PushCredentialRevoked,
+  PushDelivery,
+  RegisterDeviceParams,
   Recording,
   RecordingDownload,
   RecordingOptions,
+  RotatePushCredentialParams,
   Room,
   StorageConfig,
   StorageTest,
   Token,
+  UpdateMobileAppParams,
   UpdateStorageParams,
   UpdateWebhookEndpointParams,
   UsageParams,
@@ -69,6 +86,14 @@ export class Duplex {
   readonly storage: Storage
   readonly usage: Usage
   readonly webhookEndpoints: WebhookEndpoints
+  /** Apple (APNs) and Firebase (FCM) keys. Needs the `push:admin` scope. */
+  readonly pushCredentials: PushCredentials
+  /** Your iOS and Android apps. Needs the `push:admin` scope. */
+  readonly apps: MobileApps
+  /** Phones registered to receive calls. Needs `devices:write`. */
+  readonly devices: Devices
+  /** Ring a user's phones and run the call. Needs `calls:write`. */
+  readonly calls: Calls
   /** Signature verification. Stateless - no API key needed. */
   readonly webhooks = new Webhooks()
 
@@ -80,6 +105,10 @@ export class Duplex {
     this.storage = new Storage(http)
     this.usage = new Usage(http)
     this.webhookEndpoints = new WebhookEndpoints(http)
+    this.pushCredentials = new PushCredentials(http)
+    this.apps = new MobileApps(http)
+    this.devices = new Devices(http)
+    this.calls = new Calls(http)
   }
 }
 
@@ -150,6 +179,213 @@ class Rooms {
   ): Promise<Recording> {
     return this.http.request('POST', `/v1/rooms/${id(roomId)}/recordings`, {
       body: recording,
+      ...withOptions(options),
+    })
+  }
+}
+
+class PushCredentials {
+  constructor(private readonly http: HttpClient) {}
+
+  /** The secret is encrypted on arrival and never returned by any call. */
+  create(params: CreatePushCredentialParams, options?: RequestOptions): Promise<PushCredential> {
+    return this.http.request('POST', '/v1/push_credentials', {
+      body: params,
+      ...withOptions(options),
+    })
+  }
+
+  list(options?: RequestOptions): Promise<List<PushCredential>> {
+    return this.http.request('GET', '/v1/push_credentials', withOptions(options))
+  }
+
+  get(credentialId: string, options?: RequestOptions): Promise<PushCredential> {
+    return this.http.request(
+      'GET',
+      `/v1/push_credentials/${id(credentialId)}`,
+      withOptions(options),
+    )
+  }
+
+  /** Replaces the secret and keeps the id, so apps using it keep working. */
+  rotate(
+    credentialId: string,
+    params: RotatePushCredentialParams,
+    options?: RequestOptions,
+  ): Promise<PushCredential> {
+    return this.http.request('POST', `/v1/push_credentials/${id(credentialId)}/rotate`, {
+      body: params,
+      ...withOptions(options),
+    })
+  }
+
+  /** Asks Apple or Google whether the credential is accepted. Read `validation.status`. */
+  validate(credentialId: string, options?: RequestOptions): Promise<PushCredential> {
+    return this.http.request(
+      'POST',
+      `/v1/push_credentials/${id(credentialId)}/validate`,
+      withOptions(options),
+    )
+  }
+
+  /** Destroys the stored secret. Irreversible: to use the key again, upload it again. */
+  revoke(credentialId: string, options?: RequestOptions): Promise<PushCredentialRevoked> {
+    return this.http.request(
+      'POST',
+      `/v1/push_credentials/${id(credentialId)}/revoke`,
+      withOptions(options),
+    )
+  }
+}
+
+class MobileApps {
+  constructor(private readonly http: HttpClient) {}
+
+  create(params: CreateMobileAppParams, options?: RequestOptions): Promise<MobileApp> {
+    return this.http.request('POST', '/v1/apps', { body: params, ...withOptions(options) })
+  }
+
+  list(options?: RequestOptions): Promise<List<MobileApp>> {
+    return this.http.request('GET', '/v1/apps', withOptions(options))
+  }
+
+  get(appId: string, options?: RequestOptions): Promise<MobileApp> {
+    return this.http.request('GET', `/v1/apps/${id(appId)}`, withOptions(options))
+  }
+
+  update(
+    appId: string,
+    params: UpdateMobileAppParams,
+    options?: RequestOptions,
+  ): Promise<MobileApp> {
+    return this.http.request('PATCH', `/v1/apps/${id(appId)}`, {
+      body: params,
+      ...withOptions(options),
+    })
+  }
+
+  /** Removes the app and every device registered to it. */
+  delete(appId: string, options?: RequestOptions): Promise<Deleted> {
+    return this.http.request('DELETE', `/v1/apps/${id(appId)}`, withOptions(options))
+  }
+
+  /** Checks the app's credential with Apple or Google and returns the app with fresh `health`. */
+  validate(appId: string, options?: RequestOptions): Promise<MobileApp> {
+    return this.http.request('POST', `/v1/apps/${id(appId)}/validate`, withOptions(options))
+  }
+
+  /** Recent push attempts: the first place to look when a phone did not ring. */
+  listDeliveries(
+    appId: string,
+    params?: { call_id?: string; limit?: number },
+    options?: RequestOptions,
+  ): Promise<List<PushDelivery>> {
+    return this.http.request('GET', `/v1/apps/${id(appId)}/deliveries`, {
+      ...withParams(params),
+      ...withOptions(options),
+    })
+  }
+}
+
+class Devices {
+  constructor(private readonly http: HttpClient) {}
+
+  /**
+   * Idempotent: the same `installation_id` updates one record. Call it after
+   * login and whenever the OS gives the app a new token. The token is encrypted
+   * at rest and never returned.
+   */
+  register(params: RegisterDeviceParams, options?: RequestOptions): Promise<Device> {
+    return this.http.request('PUT', '/v1/devices', { body: params, ...withOptions(options) })
+  }
+
+  list(params?: ListDevicesParams, options?: RequestOptions): Promise<List<Device>> {
+    return this.http.request('GET', '/v1/devices', {
+      ...withParams(params),
+      ...withOptions(options),
+    })
+  }
+
+  get(deviceId: string, options?: RequestOptions): Promise<Device> {
+    return this.http.request('GET', `/v1/devices/${id(deviceId)}`, withOptions(options))
+  }
+
+  /** Call on logout from that phone. */
+  delete(deviceId: string, options?: RequestOptions): Promise<Deleted> {
+    return this.http.request('DELETE', `/v1/devices/${id(deviceId)}`, withOptions(options))
+  }
+
+  /** Every device of a user: "log out everywhere", and account deletion. */
+  deleteForUser(userId: string, options?: RequestOptions): Promise<DeviceRemoval> {
+    return this.http.request('DELETE', `/v1/users/${id(userId)}/devices`, withOptions(options))
+  }
+}
+
+class Calls {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Rings the recipient's phones. Send a `request_id` so a retry never rings twice. */
+  create(params: CreateCallParams, options?: RequestOptions): Promise<Call> {
+    return this.http.request('POST', '/v1/calls', { body: params, ...withOptions(options) })
+  }
+
+  /** The calls a user took part in. `active: true` finds one still ringing or in progress. */
+  list(params: ListCallsParams, options?: RequestOptions): Promise<List<Call>> {
+    return this.http.request('GET', '/v1/calls', {
+      params: {
+        ...params,
+        ...(params.active === undefined ? {} : { active: String(params.active) }),
+      },
+      ...withOptions(options),
+    })
+  }
+
+  get(callId: string, userId: string, options?: RequestOptions): Promise<Call> {
+    return this.http.request('GET', `/v1/calls/${id(callId)}`, {
+      params: { user_id: userId },
+      ...withOptions(options),
+    })
+  }
+
+  answer(callId: string, actor: CallActor, options?: RequestOptions): Promise<Call> {
+    return this.action(callId, 'answer', actor, options)
+  }
+
+  decline(callId: string, actor: CallActor, options?: RequestOptions): Promise<Call> {
+    return this.action(callId, 'decline', actor, options)
+  }
+
+  cancel(callId: string, actor: CallActor, options?: RequestOptions): Promise<Call> {
+    return this.action(callId, 'cancel', actor, options)
+  }
+
+  end(callId: string, actor: CallActor, options?: RequestOptions): Promise<Call> {
+    return this.action(callId, 'end', actor, options)
+  }
+
+  /**
+   * Media credentials for an accepted call, for the caller or the phone that
+   * answered. Valid for about two minutes: fetch them when joining.
+   */
+  credentials(
+    callId: string,
+    actor: CallActor,
+    options?: RequestOptions,
+  ): Promise<CallCredentials> {
+    return this.http.request('POST', `/v1/calls/${id(callId)}/token`, {
+      body: actor,
+      ...withOptions(options),
+    })
+  }
+
+  private action(
+    callId: string,
+    action: 'answer' | 'decline' | 'cancel' | 'end',
+    actor: CallActor,
+    options?: RequestOptions,
+  ): Promise<Call> {
+    return this.http.request('POST', `/v1/calls/${id(callId)}/${action}`, {
+      body: actor,
       ...withOptions(options),
     })
   }

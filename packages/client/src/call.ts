@@ -3,6 +3,7 @@ import {
   ConnectionState,
   DefaultReconnectPolicy,
   DisconnectReason,
+  LocalAudioTrack,
   LocalVideoTrack,
   Room,
   RoomEvent,
@@ -24,7 +25,13 @@ import {
   type ConnectionHealth,
   type HealthThresholds,
 } from './diagnostics.js'
-import { DEFAULT_QUALITY_PROFILE, QUALITY_PROFILES, type MediaQualityProfile } from './quality.js'
+import {
+  DEFAULT_QUALITY_PROFILE,
+  MIN_AUDIO_KBPS,
+  QUALITY_PROFILES,
+  clampAudioKbps,
+  type MediaQualityProfile,
+} from './quality.js'
 import { canRejoin, joinIdentity, waitForRetry } from './call-continuity.js'
 import type { CallConnectionStatus, CallRecoveryOptions } from './call-continuity.js'
 import { CallMediaMonitor } from './call-media-diagnostics.js'
@@ -153,6 +160,12 @@ export interface CallEvents {
    * reads as a bug in your application.
    */
   videoSuspended(suspended: boolean): void
+  /**
+   * The microphone was dropped to the lowest bitrate (16 kbps) because the link
+   * is struggling, or restored to its normal one afterwards. Worth a small
+   * "low-data mode" indicator; the call itself carries on unchanged.
+   */
+  audioEconomy(on: boolean): void
 }
 
 /** How long audio has to be in trouble before video gives way. */
@@ -172,6 +185,10 @@ export interface AudioFirstOptions {
    */
   restoreAfterMs?: number
 }
+
+/** Timing for dropping the microphone to its floor bitrate on a weak link. */
+const AUDIO_ECONOMY_AFTER_MS = 4_000
+const AUDIO_ECONOMY_RESTORE_MS = 15_000
 
 /** Counters for the whole session, for a diagnostics panel or a bug report. */
 export interface CallSessionStats {
@@ -226,6 +243,21 @@ export interface CallOptions {
    * always falls below it on a bad link, by design.
    */
   quality?: MediaQualityProfile
+  /**
+   * Opus bitrate for the microphone, in kbps, between 16 and 128. Defaults to
+   * what the quality profile uses (16 on `audio-saver`, 24 on `low` and
+   * `balanced`). Set 16 or 24 for users on poor mobile networks; speech is clear
+   * at both. It is a ceiling: `audioEconomy` can still go lower than it, but
+   * never below 16.
+   */
+  audioBitrateKbps?: number
+  /**
+   * Drop the microphone to 16 kbps while the link is struggling, and back up
+   * once it has been good for a while. On by default: an audible but slightly
+   * thinner voice beats a clear one that stutters. Turn it off to hold
+   * `audioBitrateKbps` fixed.
+   */
+  audioEconomy?: boolean
   /**
    * Receive other people's video. Defaults to the quality profile's setting
    * (false for `audio-saver`, true otherwise). False makes this an audio-only
@@ -394,6 +426,7 @@ export class DuplexCall {
     health: new Set(),
     diagnostics: new Set(),
     videoSuspended: new Set(),
+    audioEconomy: new Set(),
   }
   /** Hidden `<audio>` elements we created for `audio: 'auto'`, by track sid. */
   private readonly audioElements = new Map<string, HTMLMediaElement>()
@@ -444,6 +477,10 @@ export class DuplexCall {
    * switching itself back on, which is a camera turning on unbidden.
    */
   private videoSuspendedByUs = false
+  /** Whether the microphone is currently held at its floor bitrate by us. */
+  private audioEconomyOn = false
+  private audioStrainedSince: number | null = null
+  private audioHealthySince: number | null = null
 
   /** Use `joinCall()`. The constructor is internal so options stay one shape. */
   private constructor(room: Room, options: CallOptions) {
@@ -497,13 +534,18 @@ export class DuplexCall {
         ...(profile.simulcastLayers.length > 0
           ? { videoSimulcastLayers: [...profile.simulcastLayers] }
           : {}),
-        audioPreset: profile.audio,
+        audioPreset: {
+          maxBitrate:
+            options.audioBitrateKbps === undefined
+              ? profile.audio.maxBitrate
+              : clampAudioKbps(options.audioBitrateKbps) * 1000,
+        },
         // Discontinuous transmission: stop sending during silence. On a voice
         // call most participants are silent most of the time, so this is the
         // cheapest bandwidth saving available and costs nothing audible.
         dtx: true,
         // Opus redundancy where negotiated. WebRTC handles its own in-band FEC.
-        red: true,
+        red: profile.redundantAudio,
         degradationPreference: profile.degradationPreference,
       },
       // Leaving a tab or killing the app should drop the person promptly
@@ -679,7 +721,88 @@ export class DuplexCall {
       listener({ ...diagnostics, media: this.mediaDiagnostics })
     }
 
+    // Audio first, and the cheap step first: thinning the voice costs almost
+    // nothing audible, switching the camera off costs a lot.
+    await this.considerAudioEconomy(diagnostics)
     await this.considerSuspendingVideo(diagnostics)
+  }
+
+  /**
+   * Holds the microphone at 16 kbps while the link is struggling.
+   *
+   * Opus at 16 kbps is still clear speech, and the bytes saved go to the
+   * packets that matter on a lossy link. It uses the same notion of "struggling"
+   * as the video step, but acts sooner and recovers sooner, because the change
+   * is barely noticeable either way and being slow to recover would leave a
+   * healthy call sounding thin.
+   */
+  private async considerAudioEconomy(diagnostics: CallDiagnostics): Promise<void> {
+    if (this.options.audioEconomy === false || this.currentState !== 'connected') return
+
+    const normal = this.configuredAudioBitrate()
+    // Nothing to save if the configured rate is already the floor.
+    if (normal <= MIN_AUDIO_KBPS * 1000) return
+
+    const { health, availableOutgoingKbps, audioIn, audioOut } = diagnostics
+    const strained =
+      health === 'poor' ||
+      health === 'critical' ||
+      [audioIn, audioOut].some(
+        ({ jitterMs, packetLossPercent }) => (jitterMs ?? 0) > 60 || (packetLossPercent ?? 0) > 2,
+      ) ||
+      (availableOutgoingKbps !== null && availableOutgoingKbps < 100)
+    const now = Date.now()
+
+    if (strained) {
+      this.audioHealthySince = null
+      this.audioStrainedSince ??= now
+      if (!this.audioEconomyOn && now - this.audioStrainedSince >= AUDIO_ECONOMY_AFTER_MS) {
+        if (await this.setMicrophoneBitrate(MIN_AUDIO_KBPS * 1000)) {
+          this.audioEconomyOn = true
+          for (const listener of this.listeners.audioEconomy) listener(true)
+        }
+      }
+      return
+    }
+
+    this.audioStrainedSince = null
+    if (!this.audioEconomyOn) return
+    this.audioHealthySince ??= now
+    if (now - this.audioHealthySince >= AUDIO_ECONOMY_RESTORE_MS) {
+      if (await this.setMicrophoneBitrate(normal)) {
+        this.audioEconomyOn = false
+        this.audioHealthySince = null
+        for (const listener of this.listeners.audioEconomy) listener(false)
+      }
+    } else {
+      // A republished microphone starts over at its configured rate; keep it down.
+      await this.setMicrophoneBitrate(MIN_AUDIO_KBPS * 1000)
+    }
+  }
+
+  private configuredAudioBitrate(): number {
+    const kbps = this.options.audioBitrateKbps
+    return kbps === undefined
+      ? QUALITY_PROFILES[this.profile].audio.maxBitrate
+      : clampAudioKbps(kbps) * 1000
+  }
+
+  /** Sets the microphone's send ceiling in place. False when there is no sender to change. */
+  private async setMicrophoneBitrate(bitsPerSecond: number): Promise<boolean> {
+    const track = this.room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track
+    const sender = track instanceof LocalAudioTrack ? track.sender : undefined
+    if (sender === undefined) return false
+    try {
+      const parameters = sender.getParameters()
+      const encoding = parameters.encodings?.[0]
+      if (encoding === undefined) return false
+      if (encoding.maxBitrate === bitsPerSecond) return true
+      encoding.maxBitrate = bitsPerSecond
+      await sender.setParameters(parameters)
+      return true
+    } catch {
+      return false
+    }
   }
 
   /**

@@ -28,11 +28,20 @@ export interface CallInvitation {
   state: InvitationState
   expiresAt: string
   startedAt: string
+  /** The product that owns the call (for example `duplex` or `frontdesk`). */
+  service?: string
 }
 export interface OutgoingCallRequest {
   recipientId: string
   type: CallType
   requestId?: string
+  /** Which product's backend places the call. Used by a service router. */
+  service?: string
+}
+/** What the adapter already knows about a call when it asks a backend for it. */
+export interface CallHint {
+  /** The `metadata.service` the incoming-call push carried. */
+  service?: string
 }
 export interface CallCredentials {
   url: string
@@ -49,7 +58,7 @@ export interface TelcomDevice {
 
 export interface TelcomBackend {
   createCall(request: OutgoingCallRequest): Promise<CallInvitation>
-  getCall(id: string): Promise<CallInvitation>
+  getCall(id: string, hint?: CallHint): Promise<CallInvitation>
   acceptCall(id: string): Promise<CallInvitation>
   getCredentials(id: string): Promise<CallCredentials>
   declineCall(id: string): Promise<void>

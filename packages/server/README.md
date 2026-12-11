@@ -88,6 +88,52 @@ const link = await duplex.recordings.downloadUrl(recordingId, {
 
 The returned `link.url` expires. Check a viewer's permission before sharing it. Use `storage.get()`, `storage.update()`, and `storage.test()` to inspect, configure, and test recording storage. Use `usage.summary()` to retrieve usage for a date range. [Recording API](https://api.duplex.ng/docs) · [Usage API](https://api.duplex.ng/docs)
 
+## Ring a phone: calls and push
+
+Duplex can run the incoming-call push for your app (Apple PushKit and CallKit, Firebase and Android Telecom) and track the call until it is answered. Your backend holds the key; the phone only ever talks to your backend.
+
+```ts
+// One-off setup, with a key that has the push:admin scope
+const credential = await duplex.pushCredentials.create({
+  provider: 'apns',
+  label: 'Acme team key',
+  team_id: 'ABCDE12345',
+  key_id: 'KEYID12345',
+  private_key: fs.readFileSync('AuthKey_KEYID12345.p8', 'utf8'),
+})
+const app = await duplex.apps.create({
+  name: 'Acme Driver',
+  platform: 'ios',
+  app_id: 'com.acme.driver',
+  push_environment: 'production',
+  credential_id: credential.id,
+})
+await duplex.apps.validate(app.id) // app.health should be "ready"
+
+// Each time the app reports a push token (devices:write)
+await duplex.devices.register({
+  app_id: app.id,
+  user_id: user.id, // an id your backend has already verified
+  installation_id,
+  token_type: 'apns_voip',
+  token,
+})
+
+// A call (calls:write)
+const call = await duplex.calls.create({
+  caller: { id: 'rider-12', name: 'Ada' },
+  recipient: { id: 'driver-77', name: 'Tunde' },
+  request_id: crypto.randomUUID(), // a retry never rings twice
+})
+await duplex.calls.answer(call.id, { user_id: 'driver-77', device_id })
+const { url, token: mediaToken } = await duplex.calls.credentials(call.id, {
+  user_id: 'driver-77',
+  device_id,
+})
+```
+
+Push credentials are encrypted when stored and never returned. Use `duplex.apps.listDeliveries(app.id)` to see why a phone did not ring, and `duplex.devices.deleteForUser(userId)` when a user deletes their account. Set `service` on a call when the phone also carries another product's calls. [Step-by-step guide](https://api.duplex.ng/docs)
+
 ## Verify webhooks
 
 Duplex can notify your backend when a room starts or ends, a participant joins or leaves, or a recording completes or fails. Configure a destination with `webhookEndpoints.create()` or through your project's webhook settings. Store the destination's signing secret on your server.

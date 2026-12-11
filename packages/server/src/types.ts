@@ -338,3 +338,231 @@ export interface ListDeliveriesParams {
   starting_after?: string
   status?: DeliveryStatus
 }
+
+// ── managed calling and push ─────────────────────────────────────────────────
+
+export type PushProvider = 'apns' | 'fcm'
+export type MobilePlatform = 'ios' | 'android'
+export type PushEnvironment = 'sandbox' | 'production'
+export type DeviceTokenType = 'apns_voip' | 'fcm'
+export type CallKind = 'audio' | 'video'
+export type CallState =
+  'ringing' | 'accepted' | 'declined' | 'cancelled' | 'missed' | 'ended' | 'failed'
+export type AppHealth =
+  | 'ready'
+  | 'unverified'
+  | 'needs_credential'
+  | 'credential_revoked'
+  | 'credential_failed'
+  | 'disabled'
+
+export interface PushCredential {
+  id: string
+  object: 'push_credential'
+  provider: PushProvider
+  label: string
+  status: 'active' | 'revoked'
+  /** The non-secret identifiers: team and key id (APNs), project and client email (FCM). */
+  identifiers: Record<string, string>
+  secret_hint: string
+  version: number
+  validation: {
+    status: 'untested' | 'ok' | 'failed'
+    checked_at: string | null
+    error: string | null
+  }
+  revoked_at: string | null
+  created_at: string
+}
+
+export interface PushCredentialRevoked extends PushCredential {
+  apps_affected: number
+}
+
+export interface ApnsCredentialParams {
+  provider: 'apns'
+  label: string
+  team_id: string
+  key_id: string
+  /** The full contents of the .p8 file. */
+  private_key: string
+}
+
+export interface FcmCredentialParams {
+  provider: 'fcm'
+  label: string
+  /** The Firebase service-account JSON, as an object. */
+  service_account: Record<string, string>
+}
+
+export type CreatePushCredentialParams = ApnsCredentialParams | FcmCredentialParams
+
+export type RotatePushCredentialParams =
+  | { label?: string; team_id: string; key_id: string; private_key: string }
+  | { label?: string; service_account: Record<string, string> }
+
+export interface AppStats {
+  active_devices: number
+  invalid_devices: number
+  pushes_sent_24h: number
+  pushes_failed_24h: number
+  invalid_tokens_24h: number
+  last_push_at: string | null
+}
+
+export interface MobileApp {
+  id: string
+  object: 'mobile_app'
+  name: string
+  platform: MobilePlatform
+  app_id: string
+  push_environment: PushEnvironment
+  /** iOS: the APNs topic VoIP pushes go to. */
+  voip_topic: string | null
+  status: 'active' | 'disabled'
+  health: AppHealth
+  credential_id: string | null
+  credential: PushCredential | null
+  external_ref: string | null
+  created_at: string
+  /** Only when the app is retrieved on its own. */
+  stats?: AppStats
+}
+
+export interface CreateMobileAppParams {
+  name: string
+  platform: MobilePlatform
+  app_id: string
+  push_environment?: PushEnvironment
+  credential_id?: string
+  external_ref?: string
+}
+
+export interface UpdateMobileAppParams {
+  name?: string
+  /** `null` detaches the credential. */
+  credential_id?: string | null
+  status?: 'active' | 'disabled'
+}
+
+export interface PushDelivery {
+  id: string
+  object: 'push_delivery'
+  app_id: string
+  device_id: string | null
+  call_id: string
+  kind: 'incoming_call' | 'call_ended'
+  status: 'queued' | 'sent' | 'failed' | 'invalid_token' | 'expired' | 'skipped'
+  attempts: number
+  provider_status: number | null
+  provider_reason: string | null
+  sent_at: string | null
+  created_at: string
+}
+
+export interface Device {
+  id: string
+  object: 'device'
+  app_id: string
+  user_id: string
+  installation_id: string
+  token_type: DeviceTokenType
+  status: 'active' | 'invalid'
+  invalid_reason: string | null
+  app_version: string | null
+  os_version: string | null
+  last_seen_at: string
+  created_at: string
+}
+
+export interface RegisterDeviceParams {
+  app_id: string
+  /** Your id for the user. Send only an id your backend has already verified. */
+  user_id: string
+  installation_id: string
+  token_type: DeviceTokenType
+  token: string
+  app_version?: string
+  os_version?: string
+  locale?: string
+}
+
+export interface ListDevicesParams {
+  user_id?: string
+  app_id?: string
+  limit?: number
+  starting_after?: string
+}
+
+export interface DeviceRemoval {
+  object: 'device_removal'
+  user_id: string
+  devices_removed: number
+}
+
+export interface CallParticipant {
+  id: string
+  name: string | null
+}
+
+export interface Call {
+  id: string
+  object: 'call'
+  service: string
+  type: CallKind
+  state: CallState
+  caller: CallParticipant
+  recipient: CallParticipant
+  room_id: string | null
+  event_id: string
+  answered_device_id: string | null
+  test: boolean
+  metadata: Record<string, unknown>
+  started_at: string
+  expires_at: string
+  accepted_at: string | null
+  ended_at: string | null
+  end_reason: string | null
+  duration_seconds: number
+  /** Only on the response that creates the call. */
+  devices_notified?: number
+}
+
+export interface CreateCallParams {
+  caller: { id: string; name?: string }
+  recipient: { id: string; name?: string }
+  type?: CallKind
+  /** Which product owns the call. Defaults to `duplex`. */
+  service?: string
+  /** A UUID. Retrying with the same one returns the same call. */
+  request_id?: string
+  ttl_seconds?: number
+  room_id?: string
+  metadata?: Record<string, string | number | boolean>
+  /** Rings phones but needs no media, and ends when answered. */
+  test?: boolean
+}
+
+export interface ListCallsParams {
+  user_id: string
+  state?: CallState
+  active?: boolean
+  limit?: number
+  starting_after?: string
+}
+
+/** Who is acting on a call. Your backend has already authenticated them. */
+export interface CallActor {
+  user_id: string
+  device_id?: string
+}
+
+export interface CallCredentials {
+  object: 'call_credentials'
+  call_id: string
+  room_id: string
+  identity: string
+  url: string
+  token: string
+  expires_at: string
+}

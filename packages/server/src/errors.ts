@@ -55,6 +55,18 @@ export const DUPLEX_ERROR_CODES = [
   'payment_provider_error',
   'invalid_amount',
   'email_not_configured',
+  'mobile_app_not_found',
+  'mobile_app_exists',
+  'push_credential_not_found',
+  'push_credential_invalid',
+  'push_credential_revoked',
+  'push_not_configured',
+  'device_not_found',
+  'device_token_conflict',
+  'call_not_found',
+  'call_busy',
+  'call_state_conflict',
+  'device_not_allowed',
   'internal_error',
 ] as const
 

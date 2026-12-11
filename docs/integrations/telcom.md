@@ -59,3 +59,40 @@ The notification event ID deduplicates deliveries. The backend call ID authorize
 - Delivery is best effort. The authenticated backend rejects stale, expired, and cancelled invitations even if the system notification was delayed. Cold-start recovery depends on native event delivery. A killed-process Android decline may need an app-supplied broadcast receiver configured with `androidEventReceiver`. System force-stop and force-quit need device-specific validation.
 
 See the [example backend](../../examples/calling-backend/README.md) for credentials, signaling, and a device test sequence.
+
+## Managed calling (Duplex rings the phone for you)
+
+Instead of running your own signalling and push, use Duplex's managed calling:
+your backend calls `POST /v1/calls` (or `duplex.calls.create` in
+`@duplex-sdk/server`), Duplex pushes to the user's phones with credentials you
+uploaded in the dashboard (**Mobile apps**), and the phone answers with
+`POST /v1/calls/{id}/answer`. The step-by-step guide is in the API reference
+under **Calling and push**. The SDK side is a `TelcomBackend` that calls your
+backend, which calls Duplex; `registerDevice` then forwards the token.
+
+### One phone, more than one product
+
+`createServiceRouter` lets one app carry several products' calls (for example
+your own and Frontdesk's) on one CallKit/Telecom stack and one push handler:
+
+```ts
+const backend = createServiceRouter({
+  services: { duplex: yourBackend, frontdesk: frontdeskBackend },
+  defaultService: 'duplex',
+  // Register the token with both. Both must use the SAME Duplex user id.
+  deviceServices: ['duplex', 'frontdesk'],
+  deviceId,
+  enableVoIPPush: true,
+})
+const calling = createTelcomAdapter(backend)
+```
+
+The push carries `metadata.service`; the adapter passes it to
+`backend.getCall(id, { service })` so the right product answers. `deviceService`
+(single) is still accepted; `deviceServices` takes precedence.
+
+## Privacy
+
+The Expo plugin merges a privacy manifest (Device ID and User ID, linked, no
+tracking) and, with `supportsVideo: false`, removes the camera permission. See
+[docs/privacy](../privacy/README.md).
