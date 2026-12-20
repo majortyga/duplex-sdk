@@ -1,3 +1,6 @@
+// Must stay first: installs the globals livekit-client needs before any import loads it.
+import './polyfills.js'
+
 export {
   DuplexCallError,
   describeQualityProfile,

@@ -1,0 +1,67 @@
+{
+  "name": "@duplex-sdk/expo-callkit-telecom",
+  "version": "1.0.2",
+  "description": "Duplex's fork of expo-callkit-telecom (CallKit and Jetpack Core-Telecom for Expo), patched to build with @livekit/react-native-webrtc 150 and later. Used by @duplex-sdk/telcom-adapter.",
+  "license": "MIT",
+  "main": "build/index.js",
+  "types": "build/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./build/index.d.ts",
+      "default": "./build/index.js"
+    },
+    "./app.plugin": "./app.plugin.js",
+    "./app.plugin.js": "./app.plugin.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "android",
+    "build",
+    "ios",
+    "plugin/build",
+    "src",
+    "app.json",
+    "app.plugin.js",
+    "expo-module.config.json",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "keywords": [
+    "callkit",
+    "core-telecom",
+    "expo-module",
+    "react-native",
+    "expo",
+    "pushkit",
+    "voip",
+    "livekit",
+    "duplex"
+  ],
+  "author": {
+    "name": "Michael Fairley",
+    "url": "https://github.com/mfairley"
+  },
+  "peerDependencies": {
+    "expo": ">=55.0.0",
+    "react": "*",
+    "react-native": "*",
+    "expo-notifications": "*"
+  },
+  "devDependencies": {
+    "expo": "^55.0.0",
+    "expo-notifications": "~55.0.27",
+    "react": "19.2.0",
+    "react-native": "~0.83.10"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/majortyga/duplex-sdk.git",
+    "directory": "packages/expo-callkit-telecom"
+  },
+  "homepage": "https://api.duplex.ng/docs"
+}

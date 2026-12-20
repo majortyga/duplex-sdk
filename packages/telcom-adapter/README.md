@@ -10,7 +10,7 @@ For ordinary rooms or group calls, use [`@duplex-sdk/react-native`](https://www.
 npm install @duplex-sdk/react-native @duplex-sdk/telcom-adapter
 ```
 
-Use Expo SDK 55, React 19.2.0, and React Native 0.83.10 or a later patch in the 0.83 series. The native module requires iOS 16 or later or Android API 26 or later. Use a native development build on a physical device to test system calling. Expo Go does not contain the native modules this package requires.
+Use Expo SDK 55, React 19.2.0, and React Native 0.83.10 or a later patch in the 0.83 series. The adapter installs its native CallKit and Telecom module, `@duplex-sdk/expo-callkit-telecom`, for you. Do not also install the upstream `expo-callkit-telecom` package, because both provide the same native module. The native module requires iOS 16 or later or Android API 26 or later. Use a native development build on a physical device to test system calling. Expo Go does not contain the native modules this package requires.
 
 ## Configure and build your app
 

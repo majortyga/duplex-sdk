@@ -8,7 +8,7 @@ Add voice and video rooms to an Expo app on Android or iOS. The SDK handles the 
 npm install @duplex-sdk/react-native
 ```
 
-This release targets Expo SDK 55, React 19.2.0, and React Native 0.83.10 or a later patch in the 0.83 series. It includes the libraries it uses for media. Use a native development build for testing. Expo Go does not contain the required native modules.
+This release targets Expo SDK 55, React 19.2.0, and React Native 0.83.10 or a later patch in the 0.83 series. It includes the libraries it uses for media, and installs the `DOMException` global they need on Hermes, so you do not need a Metro or Babel polyfill. Use a native development build for testing. Expo Go does not contain the required native modules.
 
 ## Configure and build your app
 
@@ -125,7 +125,7 @@ Use managed audio for ordinary media rooms. If you use [`@duplex-sdk/telcom-adap
 
 ## Troubleshooting
 
-If the app cannot load native media, check that the plugin is registered and that you are running a new native build with the SDK installed. For `token_rejected`, ask your backend for fresh credentials. For connection problems, call `testNetwork({ url })` before joining or `getDiagnostics()` during the call. The pre-call test checks reachability and connection candidates. Use real calls on your target devices and networks to verify end-to-end media.
+If every screen fails with `Property 'DOMException' doesn't exist`, upgrade to 0.2.1 or later, which installs the global before the media library loads. If you added your own `DOMException` polyfill for an earlier release, you can remove it. If the app cannot load native media, check that the plugin is registered and that you are running a new native build with the SDK installed. For `token_rejected`, ask your backend for fresh credentials. For connection problems, call `testNetwork({ url })` before joining or `getDiagnostics()` during the call. The pre-call test checks reachability and connection candidates. Use real calls on your target devices and networks to verify end-to-end media.
 
 ## Documentation and license
 

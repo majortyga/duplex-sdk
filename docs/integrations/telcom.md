@@ -2,9 +2,9 @@
 
 `@duplex-sdk/telcom-adapter` coordinates system calling with an authenticated application backend. It exposes an invitation lifecycle for one-to-one calls. Use native media rooms for group calls. Hold and DTMF controls are disabled in the example.
 
-The Telcom plugin sets a minimum of Android API 26 and iOS 16 for the pinned native module. It preserves higher application deployment targets. On Android the Telecom library selects the best available non-speaker route when speaker override is disabled. On iOS an app can open the system audio route picker.
+The Telcom plugin sets a minimum of Android API 26 and iOS 16 for the pinned native module, `@duplex-sdk/expo-callkit-telecom`. It preserves higher application deployment targets. That module is Duplex's fork of `expo-callkit-telecom` 1.0.1: it looks up react-native-webrtc's options class at runtime, so iOS apps link against the `@livekit/react-native-webrtc` 150 build that `@duplex-sdk/react-native` ships. Releases 0.2.0 and earlier of the adapter used upstream 1.0.1, which fails to link with `Undefined symbol: _OBJC_CLASS_$_WebRTCModuleOptions`. On Android the Telecom library selects the best available non-speaker route when speaker override is disabled. On iOS an app can open the system audio route picker.
 
-After release, install `npx expo install @duplex-sdk/react-native @duplex-sdk/telcom-adapter`. The preview can be installed from the three packed npm artifacts. Add both Expo plugins and rebuild the development client.
+After release, install `npx expo install @duplex-sdk/react-native @duplex-sdk/telcom-adapter`. The preview can be installed from the four packed npm artifacts: `@duplex-sdk/client`, `@duplex-sdk/react-native`, `@duplex-sdk/expo-callkit-telecom` and `@duplex-sdk/telcom-adapter`. Add both Expo plugins and rebuild the development client.
 
 ```json
 {

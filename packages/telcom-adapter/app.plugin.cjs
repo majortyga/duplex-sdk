@@ -6,7 +6,7 @@ const {
   withPodfileProperties,
   withXcodeProject,
 } = require('expo/config-plugins')
-const telecom = require('expo-callkit-telecom/app.plugin.js')
+const telecom = require('@duplex-sdk/expo-callkit-telecom/app.plugin.js')
 const { withPrivacyManifest, withoutCameraPermission } = require('./privacy-manifest.cjs')
 const { name, version } = require('./package.json')
 

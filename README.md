@@ -11,6 +11,7 @@ Official public SDK source and integration examples for [Duplex](https://duplex.
 | `@duplex-sdk/react` | React components and hooks |
 | `@duplex-sdk/react-native` | React Native calls |
 | `@duplex-sdk/telcom-adapter` | Native call integration |
+| `@duplex-sdk/expo-callkit-telecom` | CallKit and Telecom module used by the adapter |
 | `@duplex-sdk/mcp` | MCP server for AI assistants |
 
 ## Build with AI

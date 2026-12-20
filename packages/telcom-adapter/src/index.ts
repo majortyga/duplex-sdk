@@ -4,7 +4,7 @@ import {
   showSystemAudioRoutes,
   type DuplexAudioDevice,
 } from '@duplex-sdk/react-native'
-import type * as NativeTelecom from 'expo-callkit-telecom'
+import type * as NativeTelecom from '@duplex-sdk/expo-callkit-telecom'
 import { AppState } from 'react-native'
 import { createAdapter, type NativeDriver } from './adapter.js'
 import type { TelcomBackend } from './types.js'
@@ -17,7 +17,7 @@ export { useTelcomCall } from './useTelcomCall.js'
 function calls(): typeof NativeTelecom {
   // Metro resolves this native dependency when the adapter is initialized.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return require('expo-callkit-telecom')
+  return require('@duplex-sdk/expo-callkit-telecom')
 }
 
 function audioDevice(port: { uid: string; portName: string; portType: string }): DuplexAudioDevice {
